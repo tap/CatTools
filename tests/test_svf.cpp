@@ -10,7 +10,9 @@
 #include <cstdint>
 #include <limits>
 #include <memory>
+#include <string>
 #include <thread>
+#include <type_traits>
 #include <vector>
 
 #include <gtest/gtest.h>
@@ -61,7 +63,15 @@ namespace {
     class SvfTest : public ::testing::Test {};
 
     using Formats = ::testing::Types<float, double>;
-    TYPED_TEST_SUITE(SvfTest, Formats);
+    /// Each case named for its format.
+    struct format_names {
+        template <typename T>
+        static std::string GetName(int) {
+            return std::is_same<T, float>::value ? "float" : "double";
+        }
+    };
+
+    TYPED_TEST_SUITE(SvfTest, Formats, format_names);
 
 } // namespace
 
