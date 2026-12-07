@@ -1,0 +1,48 @@
+# CLAUDE.md
+
+Guidance for Claude Code when working in this repository.
+
+## What this is
+
+**CatTools**: TapTools' objects (`tap/TapTools`, the kernels behind `tap/TapTools-Max`) on
+catenae's contracts (`tap/catenae`, pinned as `submodules/catenae`). Each object is a header
+under `include/cattools/`, namespace `cattools`, that a Max wrapper (or any host) holds: a rate
+given once to `prepare()`, parameters in the host's units set on one control thread and carried
+to the audio thread through a catenae `mailbox`, and `process()` on one audio thread.
+
+## How to work here
+
+- **catenae's DSP first.** Where catenae has the stage, an object wraps it and adds only the
+  mapping from the host's units to a design and what changes at run time that a catenae type
+  fixes at compile time. Where it does not, the stage is written on catenae's contracts
+  (`docs/contracts/` in catenae), from published literature; whether it belongs in catenae
+  instead is the maintainer's question, raised and not decided here.
+- **Re-design for `float`, don't copy `double`.** TapTools is `double` throughout and calls
+  `tan`, `pow` and `exp` per sample; catenae's trial (`submodules/catenae/trial/README.md`, T8)
+  shows what that costs in `float`. Coefficients are made between calls, in the stage's type.
+- **Compared with TapTools.** Each object runs beside the kernel it replaces in
+  `compare/compare_with_taptools.cpp`; a `double` object's distance is gated, a `float` one's
+  printed. Where it differs on purpose (a ramp's law, a range catenae holds), the header says so.
+- **Not yet decided in catenae, so not worked around here:** a control input at signal rate
+  (trial T2), events (T1), storage the caller supplies for a long state (T5). An object that
+  needs one states it under "Not ported".
+- A measured number is quoted with the command that reproduces it.
+- C++17, no exceptions, no RTTI, no heap; warnings are errors (`cattools_strict`). The banner is
+  `// Copyright 2026 Timothy Place`; no license is chosen, so no SPDX line and no license file.
+  What is carried from TapTools is recorded in `NOTICE.md` with its commit.
+- Layout is catenae's `.clang-format`; include guards `CATTOOLS_<PATH>_<FILE>_H`.
+
+## Build and test
+
+```sh
+git submodule update --init
+cmake -S . -B build -DCMAKE_BUILD_TYPE=Release
+cmake --build build
+ctest --test-dir build --output-on-failure
+# beside TapTools: -DCATTOOLS_TAPTOOLS=/path/to/TapTools -DCATTOOLS_DSPTAP=/path/to/DspTap, then -L compare
+```
+
+The battery's host sets flush-to-zero at start-up (`tests/support/flush_to_zero.cpp`), as a Max
+audio thread has it and catenae assumes. CI (`.github/workflows/ci.yml`) builds GCC, Clang,
+AppleClang and MSVC, C++17 and 20, catenae's audit level, the thread sanitizer, and the
+comparison against TapTools at `a2b2260` and DspTap at `b26a7db`.

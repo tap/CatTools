@@ -1,0 +1,90 @@
+# Copyright 2026 Timothy Place
+#
+# CatTools' CI: the battery on each host and standard, catenae's audit level, the thread
+# sanitizer, and the comparison with TapTools' own kernels at the commits NOTICE.md records.
+name: ci
+
+on:
+  push:
+  pull_request:
+  workflow_dispatch:
+
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
+
+permissions:
+  contents: read
+
+jobs:
+  battery:
+    name: ${{ matrix.name }} C++${{ matrix.std }}${{ matrix.checks == 'audit' && ' audit' || '' }}
+    runs-on: ${{ matrix.os }}
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - { name: Linux GCC, os: ubuntu-24.04, cxx: g++, std: 17, checks: boundary }
+          - { name: Linux GCC, os: ubuntu-24.04, cxx: g++, std: 20, checks: boundary }
+          - { name: Linux GCC, os: ubuntu-24.04, cxx: g++, std: 17, checks: audit }
+          - { name: Linux Clang, os: ubuntu-24.04, cxx: clang++, std: 17, checks: boundary }
+          - { name: Linux Clang, os: ubuntu-24.04, cxx: clang++, std: 20, checks: boundary }
+          - { name: macOS AppleClang, os: macos-15, cxx: clang++, std: 17, checks: boundary }
+          - { name: Windows MSVC, os: windows-2022, cxx: '', std: 17, checks: boundary }
+          - { name: Windows MSVC, os: windows-2022, cxx: '', std: 20, checks: boundary }
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          submodules: true
+      - name: Configure
+        shell: bash
+        run: |
+          if [ -n "${{ matrix.cxx }}" ]; then export CXX=${{ matrix.cxx }}; fi
+          cmake -S . -B build -DCMAKE_BUILD_TYPE=Release -DCATTOOLS_CXX_STANDARD=${{ matrix.std }} \
+                -DCATENAE_CHECKS=${{ matrix.checks }}
+      - name: Build
+        run: cmake --build build --config Release --parallel
+      - name: Test
+        run: ctest --test-dir build -C Release --output-on-failure
+
+  tsan:
+    name: Linux GCC thread sanitizer
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          submodules: true
+      - name: Configure
+        run: cmake -S . -B build -DCMAKE_BUILD_TYPE=RelWithDebInfo -DCMAKE_CXX_FLAGS=-fsanitize=thread
+      - name: Build
+        run: cmake --build build --parallel
+      - name: Test
+        run: ctest --test-dir build --output-on-failure
+
+  compare:
+    name: Against TapTools' kernels
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          submodules: true
+      - uses: actions/checkout@v4
+        with:
+          repository: tap/TapTools
+          ref: a2b22609cc8e4787c00c34d06cf6423d6c12e0a0
+          path: ext/TapTools
+      - uses: actions/checkout@v4
+        with:
+          repository: tap/DspTap
+          ref: b26a7db24137ba4c61896a39a831509a275f5bd4
+          path: ext/DspTap
+      - name: Configure
+        run: |
+          cmake -S . -B build -DCMAKE_BUILD_TYPE=Release \
+                -DCATTOOLS_TAPTOOLS="$GITHUB_WORKSPACE/ext/TapTools" -DCATTOOLS_DSPTAP="$GITHUB_WORKSPACE/ext/DspTap"
+      - name: Build
+        run: cmake --build build --parallel
+      - name: Compare
+        run: |
+          build/compare/cattools_compare
+          ctest --test-dir build -L compare --output-on-failure

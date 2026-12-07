@@ -1,0 +1,3 @@
+[submodule "submodules/catenae"]
+	path = submodules/catenae
+	url = https://github.com/tap/catenae
