@@ -1,3 +1,24 @@
+# Notices
+
+CatTools carries code from TapTools (`tap/TapTools`), at the commit named for each file below,
+under TapTools' license, which follows. CatTools itself has no license yet.
+
+| CatTools | Carried from TapTools | At | What |
+|---|---|---|---|
+| `include/cattools/svf.h` | `include/taptools/svf.h` | `a2b2260` | the mapping from tap.svf~'s parameters: ranges, the order's sections, resonance to Q, the smoothing time |
+| `include/cattools/tr808/circuit.h` | `bridged_t.h`, `swing_vca.h`, `vca.h`, `metal_bank.h` | `a2b2260` | the first-order section, the bridged-T resonator, the decay envelope, the seeded noise, the band-pass, the oscillator bank, the swing VCA, the trigger bus: their equations and constants, each block's numbers split from its memory |
+| `include/cattools/tr808/kick.h` | `tr808_kick.h` | `a2b2260` | the bass drum's circuit, its constants and its bends |
+| `include/cattools/tr808/snare.h` | `tr808_snare.h` | `a2b2260` | the snare's circuit, its constants and its bends |
+| `include/cattools/tr808/tom.h` | `tr808_tom.h` | `a2b2260` | the toms' and congas' circuit, the chart's tunings |
+| `include/cattools/tr808/rim.h` | `tr808_rim.h` | `a2b2260` | the rimshot's and claves' circuit |
+| `include/cattools/tr808/clap.h` | `tr808_clap.h` | `a2b2260` | the handclap's and maracas' circuit |
+| `include/cattools/tr808/cowbell.h` | `tr808_cowbell.h` | `a2b2260` | the cowbell's circuit |
+| `include/cattools/tr808/hat.h` | `tr808_hat.h` | `a2b2260` | the hi-hats' circuit and the choke |
+| `include/cattools/tr808/cymbal.h` | `tr808_cymbal.h` | `a2b2260` | the cymbal's circuit |
+
+TapTools' license:
+
+```
 MIT License
 
 Copyright (c) 2002-2026 Timothy Place and the TapTools contributors
@@ -19,8 +40,4 @@ AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER
 LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM,
 OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
 SOFTWARE.
-
-Note: this license covers TapTools' own kernel, test, tool and benchmark code.
-The pinned DspTap submodule under submodules/ retains its own license, as does
-the third-party code it vendors (see submodules/dsptap/NOTICE.md).
 ```
