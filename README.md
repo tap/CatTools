@@ -91,6 +91,10 @@ hat.process(triggers, out);   // the audio thread: two trigger channels in, inte
 hat.process(out);             // no trigger signal, only bangs
 ```
 
+`samples/` holds what they sound like: a four-bar beat and each voice alone, in `float` at 48 kHz,
+each file scaled to a peak of -1 dBFS. `build/tools/cattools_render_tr808 samples` writes them
+again (`tools/render_tr808.cpp`).
+
 Or the stage alone, in a chain: `*cattools::tr808::kick<float>::make({}, 48000.0) | catenae::gain<float, 1>{0.5f, 64}`.
 
 The host flushes subnormals to zero on its audio thread, as catenae assumes. CatTools has no
