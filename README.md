@@ -21,6 +21,9 @@ at compile time (an order, a mode).
 | tap.808.cowbell~ | `cattools/tr808/cowbell.h` | a stage of its own | the oscillator bank's pair: level, tuning, tolerance, seed, drive | |
 | tap.808.hat~ | `cattools/tr808/hat.h` | a stage of its own | closed and open, two triggers, the choke: decay, the two levels, tuning, tolerance, seed | |
 | tap.808.cymbal~ | `cattools/tr808/cymbal.h` | a stage of its own | the bank through strike and body: tone, decay, level, tuning, tolerance, seed | |
+| tap.ladder~ | `cattools/ladder.h` | a stage of its own, catenae's `butterworth` around it | the transistor ladder: six modes, frequency, resonance, drive, compensation, asymmetry, gain, the fast and exact solvers, 1, 2 or 4 times the rate | presets and their morph; a cutoff at signal rate |
+| tap.diode~ | `cattools/diode.h` | a stage of its own, catenae's `butterworth` around it | the TB-303's diode ladder: frequency, resonance, drive, the feedback high-pass, gain, both solvers, 1, 2 or 4 times the rate | presets and their morph; a cutoff at signal rate |
+| tap.303~ | `cattools/tb303.h` | a stage of its own, over `diode.h`'s core | the whole voice: pitch and gate signals, accent, slide, the C13 sweep, the panel and the Devil Fish bends, the clean and warm VCA, seed and tolerance, the `note`, `bang`, `release`, pitch and `clear` messages | presets and their morph |
 
 The TR-808's voices are not in catenae: each is a catenae stage written here (`tr808/voice_stage.h`),
 its circuit's blocks (`tr808/circuit.h`) each split into numbers made between calls and memory the
@@ -30,6 +33,19 @@ thread before the next block (a bang at a frame within a block waits on catenae'
 T1, and is the signal's edge meanwhile); it has no latency, and its tail is practical (120 dB of its slowest
 part at its settings, which the battery measures). A new panel takes effect at the next block and
 keeps the voice ringing; a new seed takes effect at the next `clear()`.
+
+The ladder and the diode ladder are stages of their own too, solved without a delay in the loop
+as TapTools solves them, between catenae's order-4 Butterworth low-passes where they run faster
+than the rate (`support/oversampling.h`); `cattools::host<Stage>` is what a host holds for either.
+A change of their panel ramps the numbers the core runs (the stage's g, the loop gain, the gains)
+over the smoothing time, where TapTools ramps the panel and computes those every frame: the ends
+are the same filter. Past their threshold they sing on with no input, so their tail is endless.
+The TB-303 voice takes two signals, as tap.303~ does: the pitch as a MIDI note and the gate,
+whose rise through 1e-3 plays the note, accented by its height above 1; a pitch that moves while
+the gate is held slides. Its messages (`note`, `bang`, `release`, a pitch alone, `clear`) are
+carried to the audio thread in their order and applied before the next block, sixteen at most
+between two blocks. Its cutoff and its pitch move every frame, so a frame calls `exp2`, `tan` and
+`tanh`; its tail is the VCA's release once the gate falls.
 
 ## Build and test
 
@@ -59,8 +75,16 @@ for bit. A `float` voice stands from it by at most 5.7e-5 (clap, rim, snare, mar
 (kick), 1.8e-3 (toms) and 1.7e-2 (congas), against peaks of 0.5 to 1.4; the metallic voices
 (cowbell 9.6e-2, hat 0.29, cymbal 0.39) differ where a square of the oscillator bank changes sign a
 frame apart, its frequency rounded to `float` (about 0.1 ppm), which moves the output by a step of
-the square through the voice's filters and is not a different sound. `build/compare/cattools_compare`
-prints every scenario.
+the square through the voice's filters and is not a different sound. And 108 scenarios of the
+ladder (each mode, factor and solver at 44.1, 48 and 96 kHz, three changes on the way) and 18 of
+the diode ladder (each factor and solver), each `double` filter TapTools' bit for bit, the `float`
+ladder within 1.5e-5 and the `float` diode ladder within 5.9e-5. And 72 scenarios of the TB-303
+voice (a two-second pattern with accents and slides, each factor, solver and VCA, tolerance 0 and
+0.7, a change of the whole panel at the second bar): the `double` voice is TapTools' bit for bit.
+The `float` voice stands up to 0.52 from it against peaks of 0.44: its oscillator keeps its phase
+in `float`, so after a few notes the saw's edge falls a little away from TapTools' and the samples
+beside it differ by up to the edge's height. Its pitch is the battery's to measure, within 1e-4 of
+the note's. `build/compare/cattools_compare` prints every scenario.
 
 ## Using it
 
@@ -91,9 +115,23 @@ hat.process(triggers, out);   // the audio thread: two trigger channels in, inte
 hat.process(out);             // no trigger signal, only bangs
 ```
 
-`samples/` holds what they sound like: a four-bar beat and each voice alone, in `float` at 48 kHz,
-each file scaled to a peak of -1 dBFS. `build/tools/cattools_render_tr808 samples` writes them
-again (`tools/render_tr808.cpp`).
+```cpp
+#include "cattools/tb303.h"
+
+cattools::tb303_voice<float> acid;                  // as tap.303~
+static_cast<void>(acid.prepare(48000.0, {}));      // its defaults; refused if not finite
+
+acid.note(36.0, 1.0);                               // the control thread: an accented C2
+acid.note(48.0, 0.0, true);                         // a slide to C3, the gate held
+acid.process(pitch_and_gate, out);                  // the audio thread: two signals in, or
+acid.process(out);                                  // none, only messages
+```
+
+`samples/` holds what they sound like: a four-bar beat and each TR-808 voice alone, an acid line
+on the TB-303 voice clean and then warm and driven, and a saw chord swept through the ladder and
+the diode ladder; in `float` at 48 kHz, each file scaled to a peak of -1 dBFS.
+`build/tools/cattools_render_tr808 samples` and `build/tools/cattools_render_acid samples` write
+them again (`tools/render_tr808.cpp`, `tools/render_acid.cpp`).
 
 Or the stage alone, in a chain: `*cattools::tr808::kick<float>::make({}, 48000.0) | catenae::gain<float, 1>{0.5f, 64}`.
 

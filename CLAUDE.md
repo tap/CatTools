@@ -21,13 +21,18 @@ to the audio thread through a catenae `mailbox`, and `process()` on one audio th
   `tan`, `pow` and `exp` per sample; catenae's trial (`submodules/catenae/trial/README.md`, T8)
   shows what that costs in `float`. Coefficients are made between calls, in the stage's type.
 - **Compared with TapTools.** Each object runs beside the kernel it replaces in `compare/`
-  (`svf.cpp`, `tr808.cpp`, run by `compare_with_taptools.cpp`); a `double` object's distance is
+  (`svf.cpp`, `tr808.cpp`, `ladders.cpp`, `tb303.cpp`, run by `compare_with_taptools.cpp`); a `double` object's distance is
   gated, a `float` one's printed. Where it differs on purpose (a ramp's law, a range catenae holds), the header says so.
 - **Not yet decided in catenae, so not worked around here:** a control input at signal rate
   (trial T2), events (T1), storage the caller supplies for a long state (T5). An object that
-  needs one states it under "Not ported". The TR-808 voices' `trigger()` is not T1: it fires
-  before the next block, as a Max message does, and a trigger at a frame within a block is the
-  input signal's edge; a frame-accurate event without a signal waits on T1.
+  needs one states it under "Not ported". The TR-808 voices' `trigger()` and the TB-303's
+  messages are not T1: they apply before the next block, as a Max message does, and a note at a
+  frame within a block is the input signal's edge; a frame-accurate event without a signal waits
+  on T1.
+- **Bit for bit in `double`.** Where an object ports a kernel of its own (the 808 voices, the
+  ladders, the TB-303), its `double` expressions are TapTools', in their order, and the comparison
+  finds no distance. A `float` path may differ where `float` needs it (the TB-303's slide and warm
+  VCA), and says so.
 - A measured number is quoted with the command that reproduces it.
 - C++17, no exceptions, no RTTI, no heap; warnings are errors (`cattools_strict`). The banner is
   `// Copyright 2026 Timothy Place`; no license is chosen, so no SPDX line and no license file.

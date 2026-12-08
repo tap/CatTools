@@ -1,8 +1,8 @@
 /// @file compare_with_taptools.cpp
 /// @brief CatTools' objects against TapTools' own kernels, sample for sample.
 ///
-/// Runs each part's scenarios (`svf.cpp`, `tr808.cpp`) and prints the count failing, which CTest
-/// reads.
+/// Runs each part's scenarios (`svf.cpp`, `tr808.cpp`, `ladders.cpp`, `tb303.cpp`) and prints the count failing, which
+/// CTest reads.
 //
 // Copyright 2026 Timothy Place
 
@@ -11,7 +11,8 @@
 #include "compare.h"
 
 int main() {
-    const int failing = cattools_compare::compare_svf() + cattools_compare::compare_tr808();
+    const int failing = cattools_compare::compare_svf() + cattools_compare::compare_tr808()
+                        + cattools_compare::compare_ladders() + cattools_compare::compare_tb303();
     std::printf("CATTOOLS_COMPARE scenarios_failing=%d\n", failing);
     return failing == 0 ? 0 : 1;
 }

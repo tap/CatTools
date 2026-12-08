@@ -51,6 +51,12 @@ namespace cattools_compare {
     /// The TR-808 voices' scenarios; the count failing.
     int compare_tr808();
 
+    /// The ladder's and the diode ladder's scenarios; the count failing.
+    int compare_ladders();
+
+    /// The TB-303 voice's scenarios; the count failing.
+    int compare_tb303();
+
 } // namespace cattools_compare
 
 #endif // CATTOOLS_COMPARE_COMPARE_H

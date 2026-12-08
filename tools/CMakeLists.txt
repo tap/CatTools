@@ -1,8 +1,12 @@
 # Copyright 2026 Timothy Place
 #
-# render_tr808: the TR-808 voices to WAV files, `samples/`'s source. Run by CTest into the build
-# tree, so it is built and run on every leg.
-add_executable(cattools_render_tr808 render_tr808.cpp "${PROJECT_SOURCE_DIR}/tests/support/flush_to_zero.cpp")
-target_include_directories(cattools_render_tr808 PRIVATE "${PROJECT_SOURCE_DIR}/tests")
-target_link_libraries(cattools_render_tr808 PRIVATE cattools::cattools catenae::trap_handler catenae_contraction cattools_strict)
+# The render tools: the TR-808 voices, and the TB-303 voice and the ladders, to WAV files,
+# `samples/`'s source. Run by CTest into the build tree, so they are built and run on every leg.
+foreach(_tool tr808 acid)
+    add_executable(cattools_render_${_tool} render_${_tool}.cpp "${PROJECT_SOURCE_DIR}/tests/support/flush_to_zero.cpp")
+    target_include_directories(cattools_render_${_tool} PRIVATE "${PROJECT_SOURCE_DIR}/tests")
+    target_link_libraries(cattools_render_${_tool} PRIVATE cattools::cattools catenae::trap_handler catenae_contraction
+                                                           cattools_strict)
+endforeach()
 add_test(NAME tools.RenderTr808 COMMAND cattools_render_tr808 "${CMAKE_CURRENT_BINARY_DIR}")
+add_test(NAME tools.RenderAcid COMMAND cattools_render_acid "${CMAKE_CURRENT_BINARY_DIR}")

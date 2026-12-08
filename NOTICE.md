@@ -15,6 +15,10 @@ under TapTools' license, which follows. CatTools itself has no license yet.
 | `include/cattools/tr808/cowbell.h` | `tr808_cowbell.h` | `a2b2260` | the cowbell's circuit |
 | `include/cattools/tr808/hat.h` | `tr808_hat.h` | `a2b2260` | the hi-hats' circuit and the choke |
 | `include/cattools/tr808/cymbal.h` | `tr808_cymbal.h` | `a2b2260` | the cymbal's circuit |
+| `include/cattools/ladder.h` | `ladder.h` | `a2b2260` | the ladder's core: its prediction, its two solvers and their tolerances, the asymmetry, the compensation, the modes' mixes, the ranges |
+| `include/cattools/diode.h` | `diode_ladder.h` | `a2b2260` | the diode ladder's core: its closed-form linear solve, the secant gains, its two solvers, the feedback high-pass, the tuning, the ranges |
+| `include/cattools/support/oversampling.h` | `ladder.h`, `diode_ladder.h` | `a2b2260` | how the cores run faster than the rate: the zeros stuffed, the gain, the low-passes' corner, the last output kept |
+| `include/cattools/tb303.h` | `tb303_voice.h`, `vco.h`, `vca.h` | `a2b2260` | the voice: its envelopes, the accent and its C13 circuit, the envmod law and the square shaper's measured constants (Open303's, as TapTools carries them), the coupling high-passes, the slide, the unit's spread and its draws; the saw, its bend and rounding and its tolerances; the warm VCA's curve |
 
 TapTools' license:
 
