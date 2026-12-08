@@ -301,7 +301,7 @@ namespace cattools {
         if (!(rate > 0.0)) {
             return catenae::unexpected<catenae::status>(catenae::status::out_of_range);
         }
-        constexpr S   k_pi = S(3.14159265358979323846);
+        constexpr S   pi_s = S(3.14159265358979323846);
         ladder_design d{};
         d.mode               = spec.mode <= ladder_mode::hp24 ? spec.mode : ladder_mode::lp24;
         d.solver             = spec.solver == ladder_solver::exact ? ladder_solver::exact : ladder_solver::fast;
@@ -314,7 +314,7 @@ namespace cattools {
         const S asym         = static_cast<S>(std::clamp(spec.asym, 0.0, 1.0));
         const S fs_os        = static_cast<S>(rate) * static_cast<S>(d.oversampler.factor());
         const S fc           = std::min(frequency, S(0.49) * fs_os);
-        const S g            = std::tan(k_pi * fc / fs_os);
+        const S g            = std::tan(pi_s * fc / fs_os);
         d.numbers[g_cap]     = g / (S(1) + g);
         d.numbers[k]         = S(4) * resonance;
         d.numbers[in_gain]   = std::pow(S(10), drive * S(0.05)) * (S(1) + comp * d.numbers[k]);

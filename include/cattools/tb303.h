@@ -533,7 +533,7 @@ namespace cattools {
         if (!(rate > 0.0)) {
             return catenae::unexpected<catenae::status>(catenae::status::out_of_range);
         }
-        constexpr double k_pi     = 3.14159265358979323846;
+        constexpr double pi_s     = 3.14159265358979323846;
         const double     sr       = rate;
         const auto       one_pole = [sr](double ms) { return 1.0 - std::exp(-1000.0 / (std::max(0.01, ms) * sr)); };
         const auto       attack   = [sr](double ms) { return 1.0 - std::exp(-3000.0 / (std::max(0.01, ms) * sr)); };
@@ -581,7 +581,7 @@ namespace cattools {
         d.numbers[slide_coef]       = static_cast<S>(one_pole(std::clamp(spec.slide, 10.0, 500.0) * unit_slide));
         d.numbers[imperfect]        = static_cast<S>(imp);
         d.numbers[round_a] =
-            static_cast<S>(1.0 - std::exp(-2.0 * k_pi * std::min(22000.0 - 14000.0 * imp, 0.45 * sr) / sr));
+            static_cast<S>(1.0 - std::exp(-2.0 * pi_s * std::min(22000.0 - 14000.0 * imp, 0.45 * sr) / sr));
 
         d.oversampler = oversampling<S>::make(spec.oversample);
         d.rate        = static_cast<S>(sr);
@@ -592,8 +592,8 @@ namespace cattools {
         d.vca_release = static_cast<S>(decay(2.0));
         d.c13_charge  = static_cast<S>(one_pole(47.0 * unit_c13));
         d.c13_drain   = static_cast<S>(one_pole(150.0 * unit_c13));
-        d.pre_a       = static_cast<S>(1.0 - std::exp(-2.0 * k_pi * 44.486 / sr));
-        d.post_a      = static_cast<S>(1.0 - std::exp(-2.0 * k_pi * 24.167 / sr));
+        d.pre_a       = static_cast<S>(1.0 - std::exp(-2.0 * pi_s * 44.486 / sr));
+        d.post_a      = static_cast<S>(1.0 - std::exp(-2.0 * pi_s * 24.167 / sr));
 
         // The oscillator's parts, TapTools' vco.h, its seed 0 taken as 1.
         std::uint32_t r    = (spec.seed == 0 ? 1U : spec.seed) * 2654435761U + 12345U;

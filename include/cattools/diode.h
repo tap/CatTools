@@ -87,17 +87,17 @@ namespace cattools {
 
         /// Each stage's g for `fc` Hz at `fs_os`, the core's rate: fc held below 0.49 of it.
         static S stage_gain(S fc, S fs_os) noexcept {
-            constexpr S k_pi = S(3.14159265358979323846);
-            return std::tan(k_pi * std::min(fc, S(0.49) * fs_os) / fs_os) * (S(1) / S(1.41421356237309515));
+            constexpr S pi_s = S(3.14159265358979323846);
+            return std::tan(pi_s * std::min(fc, S(0.49) * fs_os) / fs_os) * (S(1) / S(1.41421356237309515));
         }
 
         /// The feedback high-pass's 1 - G for a corner of `hz` at `fs_os`; 0 Hz is no high-pass.
         static S high_pass_gain(S hz, S fs_os) noexcept {
-            constexpr S k_pi = S(3.14159265358979323846);
+            constexpr S pi_s = S(3.14159265358979323846);
             if (hz <= S(0)) {
                 return S(1) - S(0);
             }
-            const S gh = std::tan(k_pi * std::min(hz, S(0.45) * fs_os) / fs_os);
+            const S gh = std::tan(pi_s * std::min(hz, S(0.45) * fs_os) / fs_os);
             return S(1) - gh / (S(1) + gh);
         }
 
