@@ -72,6 +72,9 @@ namespace cattools_compare {
     /// The Ondes Martenot's objects' scenarios; the count failing.
     int compare_ondes();
 
+    /// tap.808.seq~'s and tap.303.seq~'s scenarios; the count failing.
+    int compare_step_seq();
+
 } // namespace cattools_compare
 
 #endif // CATTOOLS_COMPARE_COMPARE_H

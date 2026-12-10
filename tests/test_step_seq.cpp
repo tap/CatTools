@@ -37,32 +37,35 @@ namespace {
     /// A stage of a design and its state, run in blocks.
     template <typename Stage>
     struct runner {
-        using T                             = typename Stage::sample_type;
+        using sample                        = typename Stage::sample_type;
         static constexpr std::size_t out_ch = Stage::output_port::channels;
 
         explicit runner(const typename Stage::spec_type& spec)
-        : stage(*Stage::make(spec, k_rate))
+        : design(std::make_unique<typename Stage::design_type>())
+        , stage(*Stage::make(spec, k_rate, *design))
         , st(std::make_unique<typename Stage::state>()) {
             stage.reset(*st);
         }
 
-        std::vector<T> run(const std::vector<T>& phase, std::size_t block = 64) {
-            std::vector<T>        y(phase.size() * out_ch);
+        std::vector<sample> run(const std::vector<sample>& phase, std::size_t block = 64) {
+            std::vector<sample>   y(phase.size() * out_ch);
             catenae::no_workspace none{};
             for (std::size_t at = 0; at < phase.size(); at += block) {
                 const std::size_t n = std::min(block, phase.size() - at);
-                stage.run(*st, none, catenae::span<const T>(phase.data() + at, n),
-                          catenae::span<T>(y.data() + at * out_ch, n * out_ch));
+                stage.run(*st, none, catenae::span<const sample>(phase.data() + at, n),
+                          catenae::span<sample>(y.data() + at * out_ch, n * out_ch));
             }
             return y;
         }
 
         void set(const typename Stage::spec_type& spec) {
-            stage.set_design(*Stage::design_type::make(spec, k_rate));
+            *design = *Stage::design_type::make(spec, k_rate);
+            stage.set_design(*design);
         }
 
-        Stage                                  stage;
-        std::unique_ptr<typename Stage::state> st;
+        std::unique_ptr<typename Stage::design_type> design; ///< what the stage views
+        Stage                                        stage;
+        std::unique_ptr<typename Stage::state>       st;
     };
 
 
@@ -71,7 +74,7 @@ namespace {
     std::vector<std::size_t> hits(const std::vector<T>& y, std::size_t stride = 1, std::size_t offset = 0) {
         std::vector<std::size_t> at;
         for (std::size_t n = 0; n * stride + offset < y.size(); ++n) {
-            if (y[n * stride + offset] != T(0)) {
+            if (std::fpclassify(y[n * stride + offset]) != FP_ZERO) {
                 at.push_back(n);
             }
         }
@@ -85,7 +88,7 @@ namespace {
         std::vector<std::size_t> at;
         T                        before = T(0);
         for (std::size_t n = 0; 2 * n + 1 < y.size(); ++n) {
-            if (y[2 * n + 1] > T(0) && before == T(0)) {
+            if (y[2 * n + 1] > T(0) && std::fpclassify(before) == FP_ZERO) {
                 at.push_back(n);
             }
             before = y[2 * n + 1];
@@ -104,41 +107,36 @@ namespace {
 
 
     template <typename T>
-    class StepSeqTest : public ::testing::Test {};
+    class step_seq_formats : public ::testing::Test {};
 
-    using Formats = ::testing::Types<float, double>;
-    /// Each case named for its format.
-    struct format_names {
-        template <typename T>
-        static std::string GetName(int) {
-            return std::is_same<T, float>::value ? "float" : "double";
-        }
-    };
+    using formats = ::testing::Types<float, double>;
 
-    TYPED_TEST_SUITE(StepSeqTest, Formats, format_names);
+    TYPED_TEST_SUITE(step_seq_formats, formats, ); // the empty name generator: Clang asks for the third argument
 
 } // namespace
 
 
-TYPED_TEST(StepSeqTest, MakeRefusesANumberNotFiniteAndARateNotAboveZero) {
-    using trig = cattools::trigger_row_stage<TypeParam>;
-    using note = cattools::note_row_stage<TypeParam>;
+TYPED_TEST(step_seq_formats, MakeRefusesANumberNotFiniteAndARateNotAboveZero) {
+    using trig                          = cattools::trigger_row_stage<TypeParam>;
+    using note                          = cattools::note_row_stage<TypeParam>;
+    auto                       t_design = std::make_unique<typename trig::design_type>();
+    auto                       n_design = std::make_unique<typename note::design_type>();
     cattools::trigger_row_spec t{};
     t.steps[5].velocity = std::numeric_limits<double>::quiet_NaN();
-    EXPECT_EQ(trig::make(t, k_rate).error(), catenae::status::invalid_argument);
+    EXPECT_EQ(trig::make(t, k_rate, *t_design).error(), catenae::status::invalid_argument);
     cattools::note_row_spec n{};
     n.swing = std::numeric_limits<double>::infinity();
-    EXPECT_EQ(note::make(n, k_rate).error(), catenae::status::invalid_argument);
+    EXPECT_EQ(note::make(n, k_rate, *n_design).error(), catenae::status::invalid_argument);
     n                 = {};
     n.steps[63].pitch = std::numeric_limits<double>::quiet_NaN();
-    EXPECT_EQ(note::make(n, k_rate).error(), catenae::status::invalid_argument);
-    EXPECT_EQ(trig::make({}, 0.0).error(), catenae::status::out_of_range);
-    EXPECT_EQ(note::make({}, -1.0).error(), catenae::status::out_of_range);
+    EXPECT_EQ(note::make(n, k_rate, *n_design).error(), catenae::status::invalid_argument);
+    EXPECT_EQ(trig::make({}, 0.0, *t_design).error(), catenae::status::out_of_range);
+    EXPECT_EQ(note::make({}, -1.0, *n_design).error(), catenae::status::out_of_range);
 }
 
 
 // A step is entered where floor(phase x length) changes; its impulse is one frame of its velocity.
-TYPED_TEST(StepSeqTest, AnImpulseAtEachStepEnteredItsHeightTheVelocity) {
+TYPED_TEST(step_seq_formats, AnImpulseAtEachStepEnteredItsHeightTheVelocity) {
     runner<cattools::trigger_row_stage<TypeParam>> r(four_on_the_floor());
     const auto                                     y = r.run(phasor<TypeParam>(2 * k_period));
     const std::vector<std::size_t>                 want{0, 6000, 12000, 18000, 24000, 30000, 36000, 42000};
@@ -151,7 +149,7 @@ TYPED_TEST(StepSeqTest, AnImpulseAtEachStepEnteredItsHeightTheVelocity) {
 
 // Swing delays each odd step by up to half a step: at 2/3 the off-sixteenth lands at a third of the
 // pair (the triplet shuffle), at 1 on the next step's start.
-TYPED_TEST(StepSeqTest, SwingStartsTheOddStepsLate) {
+TYPED_TEST(step_seq_formats, SwingStartsTheOddStepsLate) {
     cattools::trigger_row_spec s{};
     s.steps[0].velocity = 1.0;
     s.steps[1].velocity = 1.0;
@@ -168,7 +166,7 @@ TYPED_TEST(StepSeqTest, SwingStartsTheOddStepsLate) {
 
 // The row keeps no clock: a phase running backward enters the steps in reverse, and a jump enters
 // the step it lands in.
-TYPED_TEST(StepSeqTest, ThePhaseIsFollowedBackwardAndAcrossAJump) {
+TYPED_TEST(step_seq_formats, ThePhaseIsFollowedBackwardAndAcrossAJump) {
     cattools::trigger_row_spec s{};
     for (std::size_t i = 0; i < 16; ++i) {
         s.steps[i].velocity = static_cast<double>(i + 1) / 16.0;
@@ -188,21 +186,21 @@ TYPED_TEST(StepSeqTest, ThePhaseIsFollowedBackwardAndAcrossAJump) {
 }
 
 
-TYPED_TEST(StepSeqTest, APulseHoldsItsFramesAsTapToolsRoundsThem) {
+TYPED_TEST(step_seq_formats, APulseHoldsItsFramesAsTapToolsRoundsThem) {
     auto s  = four_on_the_floor();
     s.pulse = 2.5; // 120 frames
     runner<cattools::trigger_row_stage<TypeParam>> r(s);
     const auto                                     y = r.run(phasor<TypeParam>(6200));
     for (std::size_t n = 0; n < 6200; ++n) {
         const bool on = n < 120 || (n >= 6000 && n < 6120);
-        ASSERT_EQ(y[n] != TypeParam(0), on) << n;
+        ASSERT_EQ(std::fpclassify(y[n]) != FP_ZERO, on) << n;
     }
 }
 
 
 // The gate opens at the step, 1 plain and 2 accented, and shuts at half its span; the pitch is the
 // step's plus the transpose, held after the gate shuts.
-TYPED_TEST(StepSeqTest, TheGateOpensAtTheStepAndShutsAtHalfItsSpan) {
+TYPED_TEST(step_seq_formats, TheGateOpensAtTheStepAndShutsAtHalfItsSpan) {
     cattools::note_row_spec s{};
     s.steps[0]  = {48.0, true, false, false};
     s.steps[1]  = {51.0, true, true, false};
@@ -222,7 +220,7 @@ TYPED_TEST(StepSeqTest, TheGateOpensAtTheStepAndShutsAtHalfItsSpan) {
 
 // A step that slides holds the gate through the boundary while the pitch steps; after a rest a
 // slide is a plain note.
-TYPED_TEST(StepSeqTest, ASlideHoldsTheGateThroughTheBoundaryAndAfterARestIsANote) {
+TYPED_TEST(step_seq_formats, ASlideHoldsTheGateThroughTheBoundaryAndAfterARestIsANote) {
     cattools::note_row_spec s{};
     s.steps[0] = {48.0, true, false, false};
     s.steps[1] = {55.0, true, false, true};
@@ -241,7 +239,7 @@ TYPED_TEST(StepSeqTest, ASlideHoldsTheGateThroughTheBoundaryAndAfterARestIsANote
 
 // An edit takes over at once; a recall at the step waits for the next step, at the cycle for step
 // 0, the frame derived against the new length.
-TYPED_TEST(StepSeqTest, ANewPatternTakesOverAtItsMoment) {
+TYPED_TEST(step_seq_formats, ANewPatternTakesOverAtItsMoment) {
     const auto base = four_on_the_floor();
     auto       next = base;
     next.length     = 8;
@@ -274,7 +272,7 @@ TYPED_TEST(StepSeqTest, ANewPatternTakesOverAtItsMoment) {
 }
 
 
-TYPED_TEST(StepSeqTest, MuteSilencesTheRowWhileTheClockRuns) {
+TYPED_TEST(step_seq_formats, MuteSilencesTheRowWhileTheClockRuns) {
     auto s = four_on_the_floor();
     s.mute = true;
     runner<cattools::trigger_row_stage<TypeParam>> r(s);
@@ -288,7 +286,7 @@ TYPED_TEST(StepSeqTest, MuteSilencesTheRowWhileTheClockRuns) {
 }
 
 
-TYPED_TEST(StepSeqTest, SlotsStoreAndRecallAPatternForTheControlThread) {
+TYPED_TEST(step_seq_formats, SlotsStoreAndRecallAPatternForTheControlThread) {
     cattools::seq_slots<cattools::note_row_spec> slots;
     cattools::note_row_spec                      a{};
     a.length   = 7;
@@ -307,7 +305,7 @@ TYPED_TEST(StepSeqTest, SlotsStoreAndRecallAPatternForTheControlThread) {
 }
 
 
-TYPED_TEST(StepSeqTest, TheHostsClearIsAFreshStartAndAControlThreadSetsWhileAudioRuns) {
+TYPED_TEST(step_seq_formats, TheHostsClearIsAFreshStartAndAControlThreadSetsWhileAudioRuns) {
     using host                = cattools::note_row<TypeParam>;
     auto                    a = std::make_unique<host>();
     auto                    b = std::make_unique<host>();
@@ -348,7 +346,9 @@ TYPED_TEST(StepSeqTest, TheHostsClearIsAFreshStartAndAControlThreadSetsWhileAudi
     while (!done) {
         a->process(catenae::span<const TypeParam>(p.data(), 64), catenae::span<TypeParam>(w));
         for (std::size_t n = 0; n < 64; ++n) {
-            sane = sane && std::isfinite(w[2 * n]) && (w[2 * n + 1] == 0 || w[2 * n + 1] == 1 || w[2 * n + 1] == 2);
+            const TypeParam gate = w[2 * n + 1]; // 0, 1 or 2
+            sane                 = sane && std::isfinite(w[2 * n]) && gate >= TypeParam(0) && gate <= TypeParam(2)
+                   && std::fpclassify(gate - std::round(gate)) == FP_ZERO;
         }
     }
     control.join();

@@ -27,6 +27,7 @@
 #include "cattools/ondes.h"
 #include "cattools/overdrive.h"
 #include "cattools/spectra.h"
+#include "cattools/step_seq.h"
 #include "cattools/svf_driven.h"
 #include "cattools/tb303.h"
 #include "cattools/touche.h"
@@ -52,7 +53,8 @@ namespace {
                    cattools::vca_stage<S, 1>, cattools::autowah_stage<S, 1, false, false>,
                    cattools::autowah_stage<S, 2, true, true>, cattools::touche_stage<S, 1, false>,
                    cattools::touche_stage<S, 1, true>, cattools::triode_stage<S, 1>, cattools::ondes_stage<S, false>,
-                   cattools::ondes_stage<S, true>, cattools::metallique_stage<S, 2>,
+                   cattools::ondes_stage<S, true>, cattools::metallique_stage<S, 2>, cattools::trigger_row_stage<S>,
+                   cattools::note_row_stage<S>,
                    // At 48 kHz: the harness holds two states on the stack at once.
                    cattools::palme_stage<S, 1, 48000>>;
 

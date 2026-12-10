@@ -4,7 +4,7 @@
 # spectral objects, the envelope driving the amplifier, the envelope filter, and the Ondes Martenot
 # through its diffuseurs, to WAV files, `samples/`'s source. Run by CTest into the build tree, so
 # they are built and run on every leg.
-foreach(_tool tr808 acid drive spectral envelopes autowah ondes)
+foreach(_tool tr808 acid drive spectral envelopes autowah ondes step_seq)
     add_executable(cattools_render_${_tool} render_${_tool}.cpp "${PROJECT_SOURCE_DIR}/tests/support/flush_to_zero.cpp")
     target_include_directories(cattools_render_${_tool} PRIVATE "${PROJECT_SOURCE_DIR}/tests")
     target_link_libraries(cattools_render_${_tool} PRIVATE cattools::cattools catenae::trap_handler catenae_contraction
@@ -21,6 +21,7 @@ add_test(NAME tools.RenderSpectral COMMAND cattools_render_spectral "${CMAKE_CUR
 add_test(NAME tools.RenderEnvelopes COMMAND cattools_render_envelopes "${CMAKE_CURRENT_BINARY_DIR}")
 add_test(NAME tools.RenderAutowah COMMAND cattools_render_autowah "${CMAKE_CURRENT_BINARY_DIR}")
 add_test(NAME tools.RenderOndes COMMAND cattools_render_ondes "${CMAKE_CURRENT_BINARY_DIR}")
+add_test(NAME tools.RenderStepSeq COMMAND cattools_render_step_seq "${CMAKE_CURRENT_BINARY_DIR}")
 
 # The oversamplers' low-passes are constants this generator writes from catenae's designer; the
 # check fails when the committed header is not what it writes now. As catenae's own generators, it

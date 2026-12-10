@@ -22,7 +22,7 @@ to the audio thread through a catenae `mailbox`, and `process()` on one audio th
   shows what that costs in `float`. Coefficients are made between calls, in the stage's type.
 - **Compared with TapTools.** Each object runs beside the kernel it replaces in `compare/`
   (`svf.cpp`, `tr808.cpp`, `ladders.cpp`, `tb303.cpp`, `distortions.cpp`, `spectral.cpp`,
-  `envelopes.cpp`, `autowah.cpp`, `ondes.cpp`, run by `compare_with_taptools.cpp`); a `double`
+  `envelopes.cpp`, `autowah.cpp`, `ondes.cpp`, `step_seq.cpp`, run by `compare_with_taptools.cpp`); a `double`
   object's distance is gated, a `float` one's printed. Where it differs on purpose (a ramp's
   law, a range catenae holds), the header says so.
 - **Not yet decided in catenae, so not worked around here:** a control input at signal rate
@@ -35,7 +35,7 @@ to the audio thread through a catenae `mailbox`, and `process()` on one audio th
   A side input (tap.autowah~'s key) is more channels of the input too, until catenae decides one.
 - **Bit for bit in `double`.** Where an object ports a kernel of its own (the 808 voices, the
   ladders, the TB-303, the driven svf, the envelope, the amplifier, the envelope filter, the
-  intensity key, the triode, the voice and the diffuseurs), its `double` expressions are
+  intensity key, the triode, the voice, the diffuseurs and the step sequencers), its `double` expressions are
   TapTools', in their order, and the comparison finds no distance; the overdrive and the fuzz stand within 1e-14,
   where catenae's cookbook rounds the sections' coefficients apart from TapTools', and the
   spectral objects within 1e-14, their transforms catenae's. A `float` path may differ where
@@ -46,7 +46,7 @@ to the audio thread through a catenae `mailbox`, and `process()` on one audio th
   its list. A configuration is at most 512 bytes: a filter no setting changes is a constant
   (`tools/oversampling_tables.cpp` writes the oversamplers', checked on Linux by
   `tools.OversamplingTablesAreTheGeneratorsOutput`), and a design past the budget (the vocoder's
-  bands) is held by `design_view`, the caller keeping it, `make(spec, rate, storage)` writing it,
+  bands, a sequencer's pattern) is held by `design_view`, the caller keeping it, `make(spec, rate, storage)` writing it,
   and `host` keeping the copy the stage views on the audio side.
 - A measured number is quoted with the command that reproduces it.
 - C++17, no exceptions, no RTTI, no heap; warnings are errors under catenae's own sets
