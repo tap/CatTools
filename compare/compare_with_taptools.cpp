@@ -16,7 +16,7 @@ int main() {
                         + cattools_compare::compare_ladders() + cattools_compare::compare_tb303()
                         + cattools_compare::compare_distortions() + cattools_compare::compare_spectral()
                         + cattools_compare::compare_envelopes() + cattools_compare::compare_autowah()
-                        + cattools_compare::compare_ondes();
+                        + cattools_compare::compare_ondes() + cattools_compare::compare_step_seq();
     std::printf("CATTOOLS_COMPARE scenarios_failing=%d\n", failing);
     return failing == 0 ? 0 : 1;
 }
