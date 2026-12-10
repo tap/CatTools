@@ -34,11 +34,13 @@ target_compile_features(cattools INTERFACE cxx_std_17)
 
 # CatTools' own targets: warnings are errors, and no exceptions or RTTI, as catenae builds.
 add_library(cattools_strict INTERFACE)
+# catenae's warning sets (submodules/catenae/tools/warnings/, its tests' set), every warning an
+# error, and no exceptions or RTTI.
+target_link_libraries(cattools_strict INTERFACE catenae_test_warnings)
 if(MSVC)
-    target_compile_options(cattools_strict INTERFACE /W4 /WX /permissive- /GR- /D_HAS_EXCEPTIONS=0)
+    target_compile_options(cattools_strict INTERFACE /WX /GR- /D_HAS_EXCEPTIONS=0)
 else()
-    target_compile_options(cattools_strict INTERFACE -Wall -Wextra -Wpedantic -Wshadow -Wconversion
-                                                     -Wsign-conversion -Werror -fno-exceptions -fno-rtti)
+    target_compile_options(cattools_strict INTERFACE -Werror -fno-exceptions -fno-rtti)
 endif()
 
 if(CATTOOLS_BUILD_TESTS)

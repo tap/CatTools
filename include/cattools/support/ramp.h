@@ -19,73 +19,77 @@
 #include <cstddef>
 #include <cstdint>
 
-namespace cattools {
+#include "cattools/namespace.h"
 
-    /// N numbers of S following a goal: plain storage, in a stage's state.
-    template <typename S, std::size_t N>
-    struct coefficient_ramp {
-        std::array<S, N> current;   ///< what the stage runs this frame
-        std::array<S, N> goal;      ///< where they are going
-        std::array<S, N> step;      ///< added each frame while a ramp runs
-        std::uint32_t    remaining; ///< frames of ramp left
-
-        /// At `goal`, no ramp running.
-        void snap(const std::array<S, N>& to) noexcept {
-            current   = to;
-            goal      = to;
-            step      = {};
-            remaining = 0;
-        }
-
-        /// Toward `to` over `frames` frames from where the numbers stand, where `to` is a new
-        /// goal; a goal already followed changes nothing.
-        void follow(const std::array<S, N>& to, std::uint32_t frames) noexcept {
-            if (to == goal) {
-                return;
-            }
-            goal = to;
-            if (frames == 0) {
-                current   = to;
-                remaining = 0;
-                return;
-            }
-            for (std::size_t i = 0; i < N; ++i) {
-                step[i] = (to[i] - current[i]) / static_cast<S>(frames);
-            }
-            remaining = frames;
-        }
-
-        /// One frame on: the step added, or the goal at the ramp's last frame.
-        void tick() noexcept {
-            if (remaining == 0) {
-                return;
-            }
-            if (--remaining == 0) {
-                current = goal;
-                return;
-            }
-            for (std::size_t i = 0; i < N; ++i) {
-                current[i] += step[i];
-            }
-        }
-
-        /// Whether a ramp runs.
-        bool ramping() const noexcept {
-            return remaining != 0;
-        }
-    };
+CATTOOLS_BEGIN_NAMESPACE
 
 
-    /// The frames of a smoothing time of `ms` milliseconds at `rate`, as TapTools counts them:
-    /// truncated, and held to what a count of frames holds.
-    inline std::uint32_t ramp_frames_of(double ms, double rate) noexcept {
-        const double frames = ms * 0.001 * rate;
-        if (!(frames > 0.0)) {
-            return 0;
-        }
-        return frames >= 4294967295.0 ? 4294967295u : static_cast<std::uint32_t>(frames);
+/// N numbers of S following a goal: plain storage, in a stage's state.
+template <typename S, std::size_t N>
+struct coefficient_ramp {
+    std::array<S, N> current;   ///< what the stage runs this frame
+    std::array<S, N> goal;      ///< where they are going
+    std::array<S, N> step;      ///< added each frame while a ramp runs
+    std::uint32_t    remaining; ///< frames of ramp left
+
+    /// At `goal`, no ramp running.
+    void snap(const std::array<S, N>& to) noexcept {
+        current   = to;
+        goal      = to;
+        step      = {};
+        remaining = 0;
     }
 
-} // namespace cattools
+    /// Toward `to` over `frames` frames from where the numbers stand, where `to` is a new
+    /// goal; a goal already followed changes nothing.
+    void follow(const std::array<S, N>& to, std::uint32_t frames) noexcept {
+        if (to == goal) {
+            return;
+        }
+        goal = to;
+        if (frames == 0) {
+            current   = to;
+            remaining = 0;
+            return;
+        }
+        for (std::size_t i = 0; i < N; ++i) {
+            step[i] = (to[i] - current[i]) / static_cast<S>(frames);
+        }
+        remaining = frames;
+    }
+
+    /// One frame on: the step added, or the goal at the ramp's last frame.
+    void tick() noexcept {
+        if (remaining == 0) {
+            return;
+        }
+        if (--remaining == 0) {
+            current = goal;
+            return;
+        }
+        for (std::size_t i = 0; i < N; ++i) {
+            current[i] += step[i];
+        }
+    }
+
+    /// Whether a ramp runs.
+    bool ramping() const noexcept {
+        return remaining != 0;
+    }
+};
+
+
+/// The frames of a smoothing time of `ms` milliseconds at `rate`, as TapTools counts them:
+/// truncated, and held to what a count of frames holds.
+inline std::uint32_t ramp_frames_of(double ms, double rate) noexcept {
+    const double frames = ms * 0.001 * rate;
+    if (!(frames > 0.0)) {
+        return 0;
+    }
+    return frames >= 4294967295.0 ? 4294967295u : static_cast<std::uint32_t>(frames);
+}
+
+
+CATTOOLS_END_NAMESPACE
 
 #endif // CATTOOLS_SUPPORT_RAMP_H

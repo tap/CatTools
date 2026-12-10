@@ -29,7 +29,7 @@ namespace detail {
     template <>
     struct oversampling_tables<float> {
         /// Order 4 at 0.225 of the higher rate.
-        static constexpr std::array<std::array<float, 5>, 2> by2_rows = {{
+        static constexpr std::array<std::array<float, 5>, 2> k_by2_rows = {{
             {{
                 0x1.c3aa2cp-3f,  // b0
                 0x1.c3aa2cp-2f,  // b1
@@ -45,16 +45,18 @@ namespace detail {
                 0x1.ce3dfcp-2f,  // a2
             }},
         }};
+
         /// Its numbers, as `make()` reports them.
-        static constexpr catenae::biquad_numbers by2_numbers = {
+        static constexpr catenae::biquad_numbers k_by2_numbers = {
             0x1.87a03cp+0f, // nominal latency
             0x1.1bcf94p+1f, // its deviation
             449,            // the exact tail
             41,             // the practical tail
             0x1p-118f,      // the flush's residue
         };
+
         /// Order 4 at 0.1125 of the higher rate.
-        static constexpr std::array<std::array<float, 5>, 2> by4_rows = {{
+        static constexpr std::array<std::array<float, 5>, 2> k_by4_rows = {{
             {{
                 0x1.32ad98p-4f, // b0
                 0x1.32ad98p-3f, // b1
@@ -70,16 +72,18 @@ namespace detail {
                 0x1.34299cp-1f,  // a2
             }},
         }};
+
         /// Its numbers, as `make()` reports them.
-        static constexpr catenae::biquad_numbers by4_numbers = {
+        static constexpr catenae::biquad_numbers k_by4_numbers = {
             0x1.c552f2p+1f, // nominal latency
             0x1.2bbfe4p+1f, // its deviation
             701,            // the exact tail
             63,             // the practical tail
             0x1p-118f,      // the flush's residue
         };
+
         /// Order 4 at 0.05625 of the higher rate.
-        static constexpr std::array<std::array<float, 5>, 2> by8_rows = {{
+        static constexpr std::array<std::array<float, 5>, 2> k_by8_rows = {{
             {{
                 0x1.7fa7bp-6f,   // b0
                 0x1.7fa7bp-5f,   // b1
@@ -95,16 +99,18 @@ namespace detail {
                 0x1.883b48p-1f,  // a2
             }},
         }};
+
         /// Its numbers, as `make()` reports them.
-        static constexpr catenae::biquad_numbers by8_numbers = {
+        static constexpr catenae::biquad_numbers k_by8_numbers = {
             0x1.d441b4p+2f, // nominal latency
             0x1.f40d74p+1f, // its deviation
             1339,           // the exact tail
             122,            // the practical tail
             0x1p-118f,      // the flush's residue
         };
+
         /// Order 8 at 0.225 of the higher rate.
-        static constexpr std::array<std::array<float, 5>, 4> doubling_rows = {{
+        static constexpr std::array<std::array<float, 5>, 4> k_doubling_rows = {{
             {{
                 0x1.b6c524p-3f, // b0
                 0x1.b6c524p-2f, // b1
@@ -134,8 +140,9 @@ namespace detail {
                 0x1.5a9086p-1f, // a2
             }},
         }};
+
         /// Its numbers, as `make()` reports them.
-        static constexpr catenae::biquad_numbers doubling_numbers = {
+        static constexpr catenae::biquad_numbers k_doubling_numbers = {
             0x1.8019d6p+1f, // nominal latency
             0x1.90f86ap+2f, // its deviation
             918,            // the exact tail
@@ -149,7 +156,7 @@ namespace detail {
     template <>
     struct oversampling_tables<double> {
         /// Order 4 at 0.225 of the higher rate.
-        static constexpr std::array<std::array<double, 5>, 2> by2_rows = {{
+        static constexpr std::array<std::array<double, 5>, 2> k_by2_rows = {{
             {{
                 0x1.c3aa2ceae614ep-3,  // b0
                 0x1.c3aa2ceae614ep-2,  // b1
@@ -165,16 +172,18 @@ namespace detail {
                 0x1.ce3dfcd62c2b1p-2,  // a2
             }},
         }};
+
         /// Its numbers, as `make()` reports them.
-        static constexpr catenae::biquad_numbers by2_numbers = {
+        static constexpr catenae::biquad_numbers k_by2_numbers = {
             0x1.87a03cp+0f, // nominal latency
             0x1.1bcf94p+1f, // its deviation
             3571,           // the exact tail
             41,             // the practical tail
             0x1p-149f,      // the flush's residue
         };
+
         /// Order 4 at 0.1125 of the higher rate.
-        static constexpr std::array<std::array<double, 5>, 2> by4_rows = {{
+        static constexpr std::array<std::array<double, 5>, 2> k_by4_rows = {{
             {{
                 0x1.32ad989f607ap-4,   // b0
                 0x1.32ad989f607ap-3,   // b1
@@ -190,16 +199,18 @@ namespace detail {
                 0x1.34299c0bc4754p-1,  // a2
             }},
         }};
+
         /// Its numbers, as `make()` reports them.
-        static constexpr catenae::biquad_numbers by4_numbers = {
+        static constexpr catenae::biquad_numbers k_by4_numbers = {
             0x1.c552f2p+1f, // nominal latency
             0x1.2bbfe4p+1f, // its deviation
             5596,           // the exact tail
             63,             // the practical tail
             0x1p-149f,      // the flush's residue
         };
+
         /// Order 4 at 0.05625 of the higher rate.
-        static constexpr std::array<std::array<double, 5>, 2> by8_rows = {{
+        static constexpr std::array<std::array<double, 5>, 2> k_by8_rows = {{
             {{
                 0x1.7fa7affcd7d37p-6,  // b0
                 0x1.7fa7affcd7d37p-5,  // b1
@@ -215,16 +226,18 @@ namespace detail {
                 0x1.883b489db757cp-1,  // a2
             }},
         }};
+
         /// Its numbers, as `make()` reports them.
-        static constexpr catenae::biquad_numbers by8_numbers = {
+        static constexpr catenae::biquad_numbers k_by8_numbers = {
             0x1.d441b4p+2f, // nominal latency
             0x1.f40d74p+1f, // its deviation
             10662,          // the exact tail
             122,            // the practical tail
             0x1p-149f,      // the flush's residue
         };
+
         /// Order 8 at 0.225 of the higher rate.
-        static constexpr std::array<std::array<double, 5>, 4> doubling_rows = {{
+        static constexpr std::array<std::array<double, 5>, 4> k_doubling_rows = {{
             {{
                 0x1.b6c5235cb7fc2p-3,  // b0
                 0x1.b6c5235cb7fc2p-2,  // b1
@@ -254,8 +267,9 @@ namespace detail {
                 0x1.5a9085c2ba323p-1,  // a2
             }},
         }};
+
         /// Its numbers, as `make()` reports them.
-        static constexpr catenae::biquad_numbers doubling_numbers = {
+        static constexpr catenae::biquad_numbers k_doubling_numbers = {
             0x1.8019d6p+1f, // nominal latency
             0x1.90f86ap+2f, // its deviation
             7283,           // the exact tail

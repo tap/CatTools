@@ -34,7 +34,7 @@ namespace {
     std::string text(S value) {
         const char* const suffix = sizeof(S) == sizeof(float) ? "f" : "";
         double            v      = static_cast<double>(value);
-        if (v == 0.0) {
+        if (std::fpclassify(v) == FP_ZERO) {
             return std::string(std::signbit(v) ? "-0x0p+0" : "0x0p+0") + suffix;
         }
         std::string out = v < 0.0 ? "-0x1" : "0x1";
@@ -70,15 +70,15 @@ namespace {
 
     // One low-pass of order `Order` at `frequency` cycles per frame: its rows and its numbers.
     template <typename S, std::size_t Order>
-    bool write_design(std::FILE* out, const char* name, double frequency) noexcept {
+    bool write_design(std::FILE* out, const char* name, double frequency, bool first = false) {
         const auto design = catenae::butterworth_design<S, Order>::make(frequency);
         if (!design) {
             return false;
         }
         constexpr std::size_t sections = Order / 2;
-        std::fprintf(out, "        /// Order %zu at %g of the higher rate.\n", Order, frequency);
-        std::fprintf(out, "        static constexpr std::array<std::array<%s, 5>, %zu> %s_rows = {{\n", type_name<S>(),
-                     sections, name);
+        std::fprintf(out, "%s        /// Order %zu at %g of the higher rate.\n", first ? "" : "\n", Order, frequency);
+        std::fprintf(out, "        static constexpr std::array<std::array<%s, 5>, %zu> k_%s_rows = {{\n",
+                     type_name<S>(), sections, name);
         static const char* const coefficient[] = {"b0", "b1", "b2", "a1", "a2"};
         for (const auto& row : design->table()) {
             std::fprintf(out, "            {{\n");
@@ -91,8 +91,8 @@ namespace {
         }
         std::fprintf(out, "        }};\n");
         const catenae::biquad_numbers& n = design->numbers();
-        std::fprintf(out, "        /// Its numbers, as `make()` reports them.\n");
-        std::fprintf(out, "        static constexpr catenae::biquad_numbers %s_numbers = {\n", name);
+        std::fprintf(out, "\n        /// Its numbers, as `make()` reports them.\n");
+        std::fprintf(out, "        static constexpr catenae::biquad_numbers k_%s_numbers = {\n", name);
         block(out, "            ",
               {{text<float>(n.nominal_latency), "nominal latency"},
                {text<float>(n.latency_deviation), "its deviation"},
@@ -109,7 +109,7 @@ namespace {
         std::fprintf(out, "\n\n    /// The low-passes in %s.\n", type_name<S>());
         std::fprintf(out, "    template <>\n    struct oversampling_tables<%s> {\n", type_name<S>());
         // `oversampling`: order 4 at 0.45 of the original Nyquist at the higher rate.
-        const bool made = write_design<S, 4>(out, "by2", 0.45 / 2.0) && write_design<S, 4>(out, "by4", 0.45 / 4.0)
+        const bool made = write_design<S, 4>(out, "by2", 0.45 / 2.0, true) && write_design<S, 4>(out, "by4", 0.45 / 4.0)
                           && write_design<S, 4>(out, "by8", 0.45 / 8.0)
                           // `cascade_oversampling`: order 8 at 0.225, every doubling's.
                           && write_design<S, 8>(out, "doubling", 0.225);

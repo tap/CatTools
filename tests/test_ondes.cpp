@@ -32,7 +32,7 @@ namespace {
     std::vector<typename Stage::sample_type> run_in_blocks(const typename Stage::spec_type&                spec,
                                                            const std::vector<typename Stage::sample_type>& x,
                                                            std::size_t                                     block = 64) {
-        using T                     = typename Stage::sample_type;
+        using sample                = typename Stage::sample_type;
         constexpr std::size_t In    = Stage::input_port::channels;
         constexpr std::size_t Out   = Stage::output_port::channels;
         const auto            stage = Stage::make(spec, k_rate);
@@ -41,11 +41,11 @@ namespace {
         stage->reset(*st);
         catenae::no_workspace none{};
         const std::size_t     frames = x.size() / In;
-        std::vector<T>        y(frames * Out);
+        std::vector<sample>   y(frames * Out);
         for (std::size_t at = 0; at < frames; at += block) {
             const std::size_t n = std::min(block, frames - at);
-            stage->run(*st, none, catenae::span<const T>(x.data() + at * In, n * In),
-                       catenae::span<T>(y.data() + at * Out, n * Out));
+            stage->run(*st, none, catenae::span<const sample>(x.data() + at * In, n * In),
+                       catenae::span<sample>(y.data() + at * Out, n * Out));
         }
         return y;
     }
@@ -81,35 +81,29 @@ namespace {
 
 
     template <typename T>
-    class ToucheTest : public ::testing::Test {};
+    class touche_formats : public ::testing::Test {};
 
     template <typename T>
-    class TriodeTest : public ::testing::Test {};
+    class triode_formats : public ::testing::Test {};
 
     template <typename T>
-    class OndesTest : public ::testing::Test {};
+    class ondes_formats : public ::testing::Test {};
 
     template <typename T>
-    class DiffuseurTest : public ::testing::Test {};
+    class diffuseur_formats : public ::testing::Test {};
 
-    using Formats = ::testing::Types<float, double>;
-    /// Each case named for its format.
-    struct format_names {
-        template <typename T>
-        static std::string GetName(int) {
-            return std::is_same<T, float>::value ? "float" : "double";
-        }
-    };
+    using formats = ::testing::Types<float, double>;
 
-    TYPED_TEST_SUITE(ToucheTest, Formats, format_names);
-    TYPED_TEST_SUITE(TriodeTest, Formats, format_names);
-    TYPED_TEST_SUITE(OndesTest, Formats, format_names);
-    TYPED_TEST_SUITE(DiffuseurTest, Formats, format_names);
+
+    TYPED_TEST_SUITE(touche_formats, formats, ); // the empty name generator: Clang asks for the third argument
+    TYPED_TEST_SUITE(triode_formats, formats, );
+    TYPED_TEST_SUITE(ondes_formats, formats, );
+    TYPED_TEST_SUITE(diffuseur_formats, formats, );
 
 } // namespace
 
 
-TYPED_TEST(ToucheTest, MakeRefusesANumberNotFiniteAndARateNotAboveZero) {
+TYPED_TEST(touche_formats, MakeRefusesANumberNotFiniteAndARateNotAboveZero) {
     using stage = cattools::touche_stage<TypeParam, 1>;
     cattools::touche_spec s{};
     s.position = std::numeric_limits<double>::quiet_NaN();
@@ -119,7 +113,7 @@ TYPED_TEST(ToucheTest, MakeRefusesANumberNotFiniteAndARateNotAboveZero) {
 }
 
 
-TYPED_TEST(ToucheTest, TheCurvePassesThroughEachPublishedPoint) {
+TYPED_TEST(touche_formats, TheCurvePassesThroughEachPublishedPoint) {
     // A linear read between the table's points stands off the cubic where it bends: on the travel
     // by 5.7e-5 dB in `double` and 8.1e-4 dB in `float`, whose position rounds on the steep curve;
     // on the force by 1.1e-2 dB in either, its band (0.39 to 9.6 N) putting its first segments,
@@ -140,7 +134,7 @@ TYPED_TEST(ToucheTest, TheCurvePassesThroughEachPublishedPoint) {
 }
 
 
-TYPED_TEST(ToucheTest, BelowTheFloorTheKeyIsSilentAndTheCurveNeverFallsAsItIsPressed) {
+TYPED_TEST(touche_formats, BelowTheFloorTheKeyIsSilentAndTheCurveNeverFallsAsItIsPressed) {
     const auto& curve = cattools::touche_curve<TypeParam>::of(cattools::touche_mode::displacement);
     EXPECT_EQ(curve.at(TypeParam(0)), TypeParam(0));
     EXPECT_EQ(curve.at(TypeParam(0.45)), TypeParam(0));
@@ -156,7 +150,7 @@ TYPED_TEST(ToucheTest, BelowTheFloorTheKeyIsSilentAndTheCurveNeverFallsAsItIsPre
 }
 
 
-TYPED_TEST(ToucheTest, AChangeOfPositionRampsOverTheSmoothingAndLandsOnIt) {
+TYPED_TEST(touche_formats, AChangeOfPositionRampsOverTheSmoothingAndLandsOnIt) {
     using stage = cattools::touche_stage<TypeParam, 2>;
     cattools::touche_spec a{};
     a.position = 1.0;
@@ -182,7 +176,7 @@ TYPED_TEST(ToucheTest, AChangeOfPositionRampsOverTheSmoothingAndLandsOnIt) {
 }
 
 
-TYPED_TEST(ToucheTest, APositionSignalIsReadEachFrameAndHeldToTheTravel) {
+TYPED_TEST(touche_formats, APositionSignalIsReadEachFrameAndHeldToTheTravel) {
     using stage                  = cattools::touche_stage<TypeParam, 2, true>;
     const auto&            curve = cattools::touche_curve<TypeParam>::of(cattools::touche_mode::displacement);
     std::vector<TypeParam> in;
@@ -200,7 +194,7 @@ TYPED_TEST(ToucheTest, APositionSignalIsReadEachFrameAndHeldToTheTravel) {
 }
 
 
-TYPED_TEST(ToucheTest, TheForceColumnHasItsOwnFloor) {
+TYPED_TEST(touche_formats, TheForceColumnHasItsOwnFloor) {
     using stage = cattools::touche_stage<TypeParam, 1>;
     cattools::touche_spec s{};
     s.mode       = cattools::touche_mode::force;
@@ -214,7 +208,7 @@ TYPED_TEST(ToucheTest, TheForceColumnHasItsOwnFloor) {
 }
 
 
-TYPED_TEST(ToucheTest, TheHostsClearIsAFreshStartAndAControlThreadSetsWhileAudioRuns) {
+TYPED_TEST(touche_formats, TheHostsClearIsAFreshStartAndAControlThreadSetsWhileAudioRuns) {
     using host              = cattools::touche<TypeParam>;
     auto                  a = std::make_unique<host>();
     auto                  b = std::make_unique<host>();
@@ -248,14 +242,16 @@ TYPED_TEST(ToucheTest, TheHostsClearIsAFreshStartAndAControlThreadSetsWhileAudio
     bool                   bounded = true;
     while (!done) {
         a->process(catenae::span<const TypeParam>(x.data(), 64), catenae::span<TypeParam>(w));
-        bounded = bounded && std::all_of(w.begin(), w.end(), [](TypeParam v) { return v >= 0 && v <= 0.5; });
+        bounded = bounded && std::all_of(w.begin(), w.end(), [](TypeParam v) {
+                      return v >= TypeParam(0) && v <= TypeParam(0.5);
+                  });
     }
     control.join();
     EXPECT_TRUE(bounded);
 }
 
 
-TYPED_TEST(TriodeTest, MakeRefusesANumberNotFiniteAndARateNotAboveZero) {
+TYPED_TEST(triode_formats, MakeRefusesANumberNotFiniteAndARateNotAboveZero) {
     using stage = cattools::triode_stage<TypeParam, 1>;
     cattools::triode_spec s{};
     s.lowpass = std::numeric_limits<double>::infinity();
@@ -265,7 +261,7 @@ TYPED_TEST(TriodeTest, MakeRefusesANumberNotFiniteAndARateNotAboveZero) {
 }
 
 
-TYPED_TEST(TriodeTest, ThePublishedOperatingPointsBiasTheirTubesIntoConduction) {
+TYPED_TEST(triode_formats, ThePublishedOperatingPointsBiasTheirTubesIntoConduction) {
     using cattools::triode_point;
     using cattools::triode_tube;
     for (const auto& [tube, point] :
@@ -287,10 +283,10 @@ TYPED_TEST(TriodeTest, ThePublishedOperatingPointsBiasTheirTubesIntoConduction) 
 }
 
 
-TYPED_TEST(TriodeTest, SilenceIsSilenceAndASmallSignalComesOutInvertedAtItsOwnLevel) {
+TYPED_TEST(triode_formats, SilenceIsSilenceAndASmallSignalComesOutInvertedAtItsOwnLevel) {
     using stage      = cattools::triode_stage<TypeParam, 1>;
     const auto quiet = run_in_blocks<stage>({}, std::vector<TypeParam>(4800, TypeParam(0)));
-    EXPECT_TRUE(std::all_of(quiet.begin(), quiet.end(), [](TypeParam v) { return v == TypeParam(0); }));
+    EXPECT_TRUE(std::all_of(quiet.begin(), quiet.end(), [](TypeParam v) { return std::fpclassify(v) == FP_ZERO; }));
 
     const auto x = sine<TypeParam>(1000.0, 9600, 0.01);
     const auto y = run_in_blocks<stage>({}, x);
@@ -304,7 +300,7 @@ TYPED_TEST(TriodeTest, SilenceIsSilenceAndASmallSignalComesOutInvertedAtItsOwnLe
 }
 
 
-TYPED_TEST(TriodeTest, TheDriveRaisesTheHarmonicsAndNotTheLevelOfASmallSignal) {
+TYPED_TEST(triode_formats, TheDriveRaisesTheHarmonicsAndNotTheLevelOfASmallSignal) {
     using stage = cattools::triode_stage<TypeParam, 1>;
     cattools::triode_spec lo{};
     cattools::triode_spec hi{};
@@ -320,7 +316,7 @@ TYPED_TEST(TriodeTest, TheDriveRaisesTheHarmonicsAndNotTheLevelOfASmallSignal) {
 }
 
 
-TYPED_TEST(TriodeTest, AfterItsTailTheStageHasLetGo) {
+TYPED_TEST(triode_formats, AfterItsTailTheStageHasLetGo) {
     using stage            = cattools::triode_stage<TypeParam, 2>;
     const auto        made = stage::make({}, k_rate);
     const std::size_t tail = made->tail_frames();
@@ -340,7 +336,7 @@ TYPED_TEST(TriodeTest, AfterItsTailTheStageHasLetGo) {
 }
 
 
-TYPED_TEST(OndesTest, MakeRefusesANumberNotFiniteAndARateNotAboveZero) {
+TYPED_TEST(ondes_formats, MakeRefusesANumberNotFiniteAndARateNotAboveZero) {
     using stage = cattools::ondes_stage<TypeParam>;
     cattools::ondes_spec s{};
     s.depth = std::numeric_limits<double>::quiet_NaN();
@@ -350,7 +346,7 @@ TYPED_TEST(OndesTest, MakeRefusesANumberNotFiniteAndARateNotAboveZero) {
 }
 
 
-TYPED_TEST(OndesTest, TheRibbonIsLinearInSemitonesAboveA1) {
+TYPED_TEST(ondes_formats, TheRibbonIsLinearInSemitonesAboveA1) {
     using stage = cattools::ondes_stage<TypeParam>;
     for (const double semis : {24.0, 36.0, 43.0}) {
         const std::vector<TypeParam> ribbon(24000, static_cast<TypeParam>(semis));
@@ -365,7 +361,7 @@ TYPED_TEST(OndesTest, TheRibbonIsLinearInSemitonesAboveA1) {
 }
 
 
-TYPED_TEST(OndesTest, TheEnvelopeCarriesAHarmonicSeriesBeforeAnyTube) {
+TYPED_TEST(ondes_formats, TheEnvelopeCarriesAHarmonicSeriesBeforeAnyTube) {
     // At depth 1 the envelope is 2 |cos(pi f t)|: its second harmonic stands 14 dB under the
     // fundamental before the triodes, which change it by a few dB at the nominal drive.
     using stage = cattools::ondes_stage<TypeParam>;
@@ -377,19 +373,19 @@ TYPED_TEST(OndesTest, TheEnvelopeCarriesAHarmonicSeriesBeforeAnyTube) {
 }
 
 
-TYPED_TEST(OndesTest, AKeyAtRestIsSilenceOnEitherSideOfTheTriodes) {
+TYPED_TEST(ondes_formats, AKeyAtRestIsSilenceOnEitherSideOfTheTriodes) {
     using stage = cattools::ondes_stage<TypeParam>;
     for (const auto place : {cattools::ondes_key_place::after, cattools::ondes_key_place::before}) {
         cattools::ondes_spec s{};
         s.key        = 0.3;
         s.key_place  = place;
         const auto y = run_in_blocks<stage>(s, std::vector<TypeParam>(4800, TypeParam(30)));
-        EXPECT_TRUE(std::all_of(y.begin(), y.end(), [](TypeParam v) { return v == TypeParam(0); }));
+        EXPECT_TRUE(std::all_of(y.begin(), y.end(), [](TypeParam v) { return std::fpclassify(v) == FP_ZERO; }));
     }
 }
 
 
-TYPED_TEST(OndesTest, AKeySignalIsReadEachFrame) {
+TYPED_TEST(ondes_formats, AKeySignalIsReadEachFrame) {
     using stage = cattools::ondes_stage<TypeParam, true>;
     std::vector<TypeParam> in(2 * 9600);
     for (std::size_t n = 0; n < 9600; ++n) {
@@ -408,7 +404,7 @@ TYPED_TEST(OndesTest, AKeySignalIsReadEachFrame) {
 }
 
 
-TYPED_TEST(OndesTest, ANewFactorStartsFromRestAndTheVoiceStaysBounded) {
+TYPED_TEST(ondes_formats, ANewFactorStartsFromRestAndTheVoiceStaysBounded) {
     using stage = cattools::ondes_stage<TypeParam>;
     auto s      = *stage::make({}, k_rate);
     auto st     = std::make_unique<typename stage::state>();
@@ -449,7 +445,7 @@ TEST(OndesFormats, FloatStandsNearDouble) {
 }
 
 
-TYPED_TEST(OndesTest, TheHostsClearIsAFreshStartAndAControlThreadSetsWhileAudioRuns) {
+TYPED_TEST(ondes_formats, TheHostsClearIsAFreshStartAndAControlThreadSetsWhileAudioRuns) {
     using host = cattools::ondes<TypeParam>;
     auto a     = std::make_unique<host>();
     auto b     = std::make_unique<host>();
@@ -492,7 +488,7 @@ TYPED_TEST(OndesTest, TheHostsClearIsAFreshStartAndAControlThreadSetsWhileAudioR
 
 // ---- tap.metallique~ and tap.palme~ -------------------------------------------------------------
 
-TYPED_TEST(DiffuseurTest, MakeRefusesANumberNotFiniteAndARateNotAboveZeroOrPastThePalmesLargest) {
+TYPED_TEST(diffuseur_formats, MakeRefusesANumberNotFiniteAndARateNotAboveZeroOrPastThePalmesLargest) {
     cattools::metallique_spec m{};
     m.pitch = std::numeric_limits<double>::quiet_NaN();
     EXPECT_EQ((cattools::metallique_stage<TypeParam, 1>::make(m, k_rate).error()), catenae::status::invalid_argument);
@@ -506,7 +502,7 @@ TYPED_TEST(DiffuseurTest, MakeRefusesANumberNotFiniteAndARateNotAboveZeroOrPastT
 }
 
 
-TYPED_TEST(DiffuseurTest, AtMixZeroEachIsTheInputTimesTheLevelExactly) {
+TYPED_TEST(diffuseur_formats, AtMixZeroEachIsTheInputTimesTheLevelExactly) {
     const auto                x = sine<TypeParam>(440.0, 4800, 0.7);
     cattools::metallique_spec m{};
     m.mix   = 0.0;
@@ -525,7 +521,7 @@ TYPED_TEST(DiffuseurTest, AtMixZeroEachIsTheInputTimesTheLevelExactly) {
 
 // The fundamental doublet alone at brightness 0: a struck plate rings at its pitch and not between
 // its modes.
-TYPED_TEST(DiffuseurTest, TheMetalliqueRingsAtItsPitch) {
+TYPED_TEST(diffuseur_formats, TheMetalliqueRingsAtItsPitch) {
     cattools::metallique_spec m{};
     m.pitch      = 300.0;
     m.brightness = 0.0;
@@ -540,7 +536,7 @@ TYPED_TEST(DiffuseurTest, TheMetalliqueRingsAtItsPitch) {
 
 // A tone on a string's pitch drives it, and it rings on when the tone stops; the same tone a
 // quarter-tone off a chromatic string, between two, leaves far less.
-TYPED_TEST(DiffuseurTest, APalmeStringInTuneRingsOnAfterTheToneStops) {
+TYPED_TEST(diffuseur_formats, APalmeStringInTuneRingsOnAfterTheToneStops) {
     cattools::palme_spec p{};
     p.detune      = 0.0;
     const auto at = [&](double hz) {
@@ -560,27 +556,27 @@ TYPED_TEST(DiffuseurTest, APalmeStringInTuneRingsOnAfterTheToneStops) {
 // one that holds: an impulse is below 1e-6 from it on.
 template <typename Stage>
 void quiet_after_practical_tail(const typename Stage::spec_type& spec) {
-    using T       = typename Stage::sample_type;
+    using sample  = typename Stage::sample_type;
     const auto s  = *Stage::make(spec, k_rate);
     auto       st = std::make_unique<typename Stage::state>();
     s.reset(*st);
     catenae::no_workspace none{};
-    std::vector<T>        x(s.practical_tail_frames() + 48000, T(0));
-    x[0] = T(1);
-    std::vector<T> y(x.size());
+    std::vector<sample>   x(1, sample(1)); // an impulse
+    x.resize(s.practical_tail_frames() + 48000, sample(0));
+    std::vector<sample> y(x.size());
     for (std::size_t at = 0; at < x.size(); at += 64) {
         const std::size_t n = std::min<std::size_t>(64, x.size() - at);
-        s.run(*st, none, catenae::span<const T>(x.data() + at, n), catenae::span<T>(y.data() + at, n));
+        s.run(*st, none, catenae::span<const sample>(x.data() + at, n), catenae::span<sample>(y.data() + at, n));
     }
     EXPECT_EQ(Stage::tail_frames(), cattools::endless_tail);
-    EXPECT_GT(*std::max_element(y.begin(), y.end()), T(1e-4));
+    EXPECT_GT(*std::max_element(y.begin(), y.end()), sample(1e-4));
     for (std::size_t n = s.practical_tail_frames(); n < y.size(); ++n) {
-        ASSERT_LT(std::abs(y[n]), T(1e-6)) << n;
+        ASSERT_LT(std::abs(y[n]), sample(1e-6)) << n;
     }
 }
 
 
-TYPED_TEST(DiffuseurTest, AfterItsPracticalTailEachIsBelowItsFloor) {
+TYPED_TEST(diffuseur_formats, AfterItsPracticalTailEachIsBelowItsFloor) {
     cattools::metallique_spec m{};
     m.decay = 0.3;
     quiet_after_practical_tail<cattools::metallique_stage<TypeParam, 1>>(m);
@@ -597,7 +593,7 @@ TYPED_TEST(DiffuseurTest, AfterItsPracticalTailEachIsBelowItsFloor) {
 
 // TapTools' flush below 1e-15 kicks a resonator at a zero crossing and holds it in a cycle with no
 // input: the tail is endless, and the cycle stays far below the practical floor.
-TYPED_TEST(DiffuseurTest, TheFlushHoldsTheMetalliqueInACycleFarBelowItsFloor) {
+TYPED_TEST(diffuseur_formats, TheFlushHoldsTheMetalliqueInACycleFarBelowItsFloor) {
     using stage = cattools::metallique_stage<TypeParam, 1>;
     cattools::metallique_spec m{};
     m.decay = 0.3;
@@ -613,7 +609,7 @@ TYPED_TEST(DiffuseurTest, TheFlushHoldsTheMetalliqueInACycleFarBelowItsFloor) {
 }
 
 
-TYPED_TEST(DiffuseurTest, EachChannelIsItsOwnBody) {
+TYPED_TEST(diffuseur_formats, EachChannelIsItsOwnBody) {
     std::vector<TypeParam> x(2 * 4800, TypeParam(0));
     for (std::size_t n = 0; n < 4800; ++n) {
         x[2 * n] = static_cast<TypeParam>(0.5 * std::sin(2.0 * k_pi * 220.0 * static_cast<double>(n) / k_rate));
@@ -650,7 +646,7 @@ TEST(DiffuseurFormats, FloatStandsNearDouble) {
 }
 
 
-TYPED_TEST(DiffuseurTest, TheHostsClearIsAFreshStartAndAControlThreadSetsWhileAudioRuns) {
+TYPED_TEST(diffuseur_formats, TheHostsClearIsAFreshStartAndAControlThreadSetsWhileAudioRuns) {
     using host = cattools::palme<TypeParam>;
     auto a     = std::make_unique<host>();
     auto b     = std::make_unique<host>();

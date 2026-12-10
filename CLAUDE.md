@@ -49,10 +49,18 @@ to the audio thread through a catenae `mailbox`, and `process()` on one audio th
   bands) is held by `design_view`, the caller keeping it, `make(spec, rate, storage)` writing it,
   and `host` keeping the copy the stage views on the audio side.
 - A measured number is quoted with the command that reproduces it.
-- C++17, no exceptions, no RTTI, no heap; warnings are errors (`cattools_strict`). The banner is
+- C++17, no exceptions, no RTTI, no heap; warnings are errors under catenae's own sets
+  (`cattools_strict` links `catenae_test_warnings`: GCC's, Clang's `-Weverything` less its list,
+  MSVC's `/W4` and more). A float is compared with `detail::differs` (`support/numbers.h`), which
+  is IEEE `!=` without `-Wfloat-equal`. The banner is
   `// Copyright 2026 Timothy Place`; no license is chosen, so no SPDX line and no license file.
   What is carried from TapTools is recorded in `NOTICE.md` with its commit.
-- Layout is catenae's `.clang-format`; include guards `CATTOOLS_<PATH>_<FILE>_H`.
+- catenae's style: its `.clang-format` and `.clang-tidy` (`scripts/tidy.sh`, every finding an
+  error), its naming (D30: a public constant has no `k_`, a private one or one in `detail` has),
+  and its layout: a file opens `cattools` with `CATTOOLS_BEGIN_NAMESPACE` and closes it with
+  `CATTOOLS_END_NAMESPACE` (`cattools/namespace.h`), its contents at the left margin, with the
+  blank lines catenae's `check_layout.py` holds (`--fix` makes them, then clang-format). Include
+  guards are `CATTOOLS_<PATH>_<FILE>_H`. `style.yml` runs the four in CI.
 
 ## Build and test
 
@@ -62,6 +70,11 @@ cmake -S . -B build -DCMAKE_BUILD_TYPE=Release
 cmake --build build
 ctest --test-dir build --output-on-failure
 # beside TapTools: -DCATTOOLS_TAPTOOLS=/path/to/TapTools -DCATTOOLS_DSPTAP=/path/to/DspTap, then -L compare
+
+scripts/tidy.sh                                                       # clang-tidy (CXX=clang++-18)
+python3 submodules/catenae/scripts/check_naming.py -p build-tidy --root .   # D30
+python3 submodules/catenae/scripts/check_layout.py --root .                 # blank lines, banner
+pre-commit install                                                    # clang-format on commit
 ```
 
 The battery's host sets flush-to-zero at start-up (`tests/support/flush_to_zero.cpp`), as a Max

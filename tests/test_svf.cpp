@@ -60,18 +60,12 @@ namespace {
 
 
     template <typename T>
-    class SvfTest : public ::testing::Test {};
+    class svf_formats : public ::testing::Test {};
 
-    using Formats = ::testing::Types<float, double>;
-    /// Each case named for its format.
-    struct format_names {
-        template <typename T>
-        static std::string GetName(int) {
-            return std::is_same<T, float>::value ? "float" : "double";
-        }
-    };
+    using formats = ::testing::Types<float, double>;
 
-    TYPED_TEST_SUITE(SvfTest, Formats, format_names);
+
+    TYPED_TEST_SUITE(svf_formats, formats, ); // the empty name generator: Clang asks for the third argument
 
 } // namespace
 
@@ -138,7 +132,7 @@ TEST(SvfMapping, TheSmoothingTimeIsFramesHeldToCatenaesLongestRamp) {
 }
 
 
-TYPED_TEST(SvfTest, AnUnpreparedObjectWritesSilence) {
+TYPED_TEST(svf_formats, AnUnpreparedObjectWritesSilence) {
     cattools::svf<TypeParam> filter;
     std::vector<TypeParam>   in = sine<TypeParam>(1000.0, 64);
     std::vector<TypeParam>   out(64, TypeParam(1));
@@ -150,7 +144,7 @@ TYPED_TEST(SvfTest, AnUnpreparedObjectWritesSilence) {
 }
 
 
-TYPED_TEST(SvfTest, ALowPassIsThreeDecibelsDownAtItsCutoffAtEveryOrder) {
+TYPED_TEST(svf_formats, ALowPassIsThreeDecibelsDownAtItsCutoffAtEveryOrder) {
     for (const int order : {2, 4, 8}) {
         cattools::svf_params p{};
         p.order                       = order;
@@ -165,7 +159,7 @@ TYPED_TEST(SvfTest, ALowPassIsThreeDecibelsDownAtItsCutoffAtEveryOrder) {
 }
 
 
-TYPED_TEST(SvfTest, ABellBoostsItsCentreByItsGain) {
+TYPED_TEST(svf_formats, ABellBoostsItsCentreByItsGain) {
     cattools::svf_params p{cattools::svf_mode::bell};
     p.frequency                   = 2000.0;
     p.gain                        = 12.0;
@@ -177,7 +171,7 @@ TYPED_TEST(SvfTest, ABellBoostsItsCentreByItsGain) {
 }
 
 
-TYPED_TEST(SvfTest, HowTheBlocksAreCutDoesNotChangeTheOutput) {
+TYPED_TEST(svf_formats, HowTheBlocksAreCutDoesNotChangeTheOutput) {
     cattools::svf_params p{cattools::svf_mode::bandpass, 8};
     p.frequency                    = 700.0;
     p.resonance                    = 0.6;
@@ -199,7 +193,7 @@ TYPED_TEST(SvfTest, HowTheBlocksAreCutDoesNotChangeTheOutput) {
 }
 
 
-TYPED_TEST(SvfTest, AChangeOfFrequencyIsRampedOverTheSmoothingTime) {
+TYPED_TEST(svf_formats, AChangeOfFrequencyIsRampedOverTheSmoothingTime) {
     cattools::svf_params p{};
     p.frequency                   = 200.0;
     p.smooth                      = 50.0; // 2,400 frames
@@ -222,7 +216,7 @@ TYPED_TEST(SvfTest, AChangeOfFrequencyIsRampedOverTheSmoothingTime) {
 }
 
 
-TYPED_TEST(SvfTest, AChangeOfModeIsAtOnce) {
+TYPED_TEST(svf_formats, AChangeOfModeIsAtOnce) {
     cattools::svf_params p{};
     p.smooth                      = 1000.0; // a ramp would take a second
     auto                   filter = prepared<TypeParam>(p);
@@ -236,7 +230,7 @@ TYPED_TEST(SvfTest, AChangeOfModeIsAtOnce) {
 }
 
 
-TYPED_TEST(SvfTest, AChangeOfOrderIsAtOnceAndStartsAtRest) {
+TYPED_TEST(svf_formats, AChangeOfOrderIsAtOnceAndStartsAtRest) {
     auto                   filter = prepared<TypeParam>();
     std::vector<TypeParam> x      = sine<TypeParam>(1000.0, 4800);
     std::vector<TypeParam> y(x.size());
@@ -251,7 +245,7 @@ TYPED_TEST(SvfTest, AChangeOfOrderIsAtOnceAndStartsAtRest) {
 }
 
 
-TYPED_TEST(SvfTest, AClearLeavesSilence) {
+TYPED_TEST(svf_formats, AClearLeavesSilence) {
     cattools::svf_params p{cattools::svf_mode::lowpass, 8};
     p.resonance                   = 0.95;
     auto                   filter = prepared<TypeParam>(p);
@@ -268,7 +262,7 @@ TYPED_TEST(SvfTest, AClearLeavesSilence) {
 }
 
 
-TYPED_TEST(SvfTest, AClearIsNotLostBehindALaterChange) {
+TYPED_TEST(svf_formats, AClearIsNotLostBehindALaterChange) {
     auto                   filter = prepared<TypeParam>();
     std::vector<TypeParam> x      = sine<TypeParam>(500.0, 4800);
     std::vector<TypeParam> y(x.size());
@@ -285,7 +279,7 @@ TYPED_TEST(SvfTest, AClearIsNotLostBehindALaterChange) {
 }
 
 
-TYPED_TEST(SvfTest, ANonFiniteParameterIsRefusedAndChangesNothing) {
+TYPED_TEST(svf_formats, ANonFiniteParameterIsRefusedAndChangesNothing) {
     auto filter = prepared<TypeParam>();
     EXPECT_FALSE(filter->set_frequency(std::nan("")).has_value());
     EXPECT_FALSE(filter->set_resonance(std::numeric_limits<double>::infinity()).has_value());
@@ -297,7 +291,7 @@ TYPED_TEST(SvfTest, ANonFiniteParameterIsRefusedAndChangesNothing) {
 }
 
 
-TYPED_TEST(SvfTest, TheHeldParametersAreReturned) {
+TYPED_TEST(svf_formats, TheHeldParametersAreReturned) {
     auto       filter = prepared<TypeParam>();
     const auto held   = filter->set_frequency(99999.0);
     ASSERT_TRUE(held.has_value());
@@ -306,7 +300,7 @@ TYPED_TEST(SvfTest, TheHeldParametersAreReturned) {
 }
 
 
-TYPED_TEST(SvfTest, AControlThreadSetsWhileTheAudioThreadRuns) {
+TYPED_TEST(svf_formats, AControlThreadSetsWhileTheAudioThreadRuns) {
     auto                   filter = prepared<TypeParam>(cattools::svf_params{cattools::svf_mode::morph, 4});
     std::atomic<bool>      done{false};
     std::thread            control([&] {

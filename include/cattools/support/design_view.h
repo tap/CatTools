@@ -17,32 +17,35 @@
 #include <type_traits>
 
 #include "catenae/table_view.h"
+#include "cattools/namespace.h"
 
-namespace cattools {
+CATTOOLS_BEGIN_NAMESPACE
 
-    /// A design of type `D` that outlives the view.
-    template <typename D>
-    class design_view {
-        static_assert(std::is_trivially_copyable<D>::value, "cattools: a viewed design is a plain value");
 
-      public:
-        /// A design the caller keeps.
-        constexpr design_view(const D& design) noexcept // implicit, as table_view's
-        : m_design(&design) {}
+/// A design of type `D` that outlives the view.
+template <typename D>
+class design_view {
+    static_assert(std::is_trivially_copyable<D>::value, "cattools: a viewed design is a plain value");
 
-        /// A temporary: refused, the view would outlive it.
-        design_view(const D&&) = delete;
+  public:
+    /// A design the caller keeps.
+    constexpr design_view(const D& design) noexcept // implicit, as table_view's
+    : m_design(&design) {}
 
-        /// The design.
-        constexpr const D& get() const noexcept {
-            return *m_design;
-        }
+    /// A temporary: refused, the view would outlive it.
+    design_view(const D&&) = delete;
 
-      private:
-        const D* m_design; // the caller's design
-    };
+    /// The design.
+    constexpr const D& get() const noexcept {
+        return *m_design;
+    }
 
-} // namespace cattools
+  private:
+    const D* m_design; // the caller's design
+};
+
+
+CATTOOLS_END_NAMESPACE
 
 
 namespace catenae {

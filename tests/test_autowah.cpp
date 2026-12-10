@@ -29,7 +29,7 @@ namespace {
     std::vector<typename Stage::sample_type> run_in_blocks(const typename Stage::spec_type&                spec,
                                                            const std::vector<typename Stage::sample_type>& x,
                                                            std::size_t                                     block = 64) {
-        using T                     = typename Stage::sample_type;
+        using sample                = typename Stage::sample_type;
         constexpr std::size_t In    = Stage::input_port::channels;
         constexpr std::size_t Out   = Stage::output_port::channels;
         const auto            stage = Stage::make(spec, k_rate);
@@ -38,11 +38,11 @@ namespace {
         stage->reset(*st);
         catenae::no_workspace none{};
         const std::size_t     frames = x.size() / In;
-        std::vector<T>        y(frames * Out);
+        std::vector<sample>   y(frames * Out);
         for (std::size_t at = 0; at < frames; at += block) {
             const std::size_t n = std::min(block, frames - at);
-            stage->run(*st, none, catenae::span<const T>(x.data() + at * In, n * In),
-                       catenae::span<T>(y.data() + at * Out, n * Out));
+            stage->run(*st, none, catenae::span<const sample>(x.data() + at * In, n * In),
+                       catenae::span<sample>(y.data() + at * Out, n * Out));
         }
         return y;
     }
@@ -99,23 +99,17 @@ namespace {
 
 
     template <typename T>
-    class AutowahTest : public ::testing::Test {};
+    class autowah_formats : public ::testing::Test {};
 
-    using Formats = ::testing::Types<float, double>;
-    /// Each case named for its format.
-    struct format_names {
-        template <typename T>
-        static std::string GetName(int) {
-            return std::is_same<T, float>::value ? "float" : "double";
-        }
-    };
+    using formats = ::testing::Types<float, double>;
 
-    TYPED_TEST_SUITE(AutowahTest, Formats, format_names);
+
+    TYPED_TEST_SUITE(autowah_formats, formats, ); // the empty name generator: Clang asks for the third argument
 
 } // namespace
 
 
-TYPED_TEST(AutowahTest, MakeRefusesANumberNotFiniteAndARateNotAboveZero) {
+TYPED_TEST(autowah_formats, MakeRefusesANumberNotFiniteAndARateNotAboveZero) {
     using stage              = cattools::autowah_stage<TypeParam, 1>;
     cattools::autowah_spec s = still();
     s.bias                   = std::numeric_limits<double>::quiet_NaN();
@@ -128,14 +122,14 @@ TYPED_TEST(AutowahTest, MakeRefusesANumberNotFiniteAndARateNotAboveZero) {
 }
 
 
-TYPED_TEST(AutowahTest, SilenceIsSilenceAndTheSweepRestsAtZero) {
+TYPED_TEST(autowah_formats, SilenceIsSilenceAndTheSweepRestsAtZero) {
     using stage  = cattools::autowah_stage<TypeParam, 2, false, true>;
     const auto y = run_in_blocks<stage>(still(), std::vector<TypeParam>(2 * 4800, TypeParam(0)));
     EXPECT_EQ(largest(y), TypeParam(0));
 }
 
 
-TYPED_TEST(AutowahTest, APluckSweepsTheCutoffUpWithinOneAndItFallsBackWhenTheInputStops) {
+TYPED_TEST(autowah_formats, APluckSweepsTheCutoffUpWithinOneAndItFallsBackWhenTheInputStops) {
     using stage           = cattools::autowah_stage<TypeParam, 1, false, true>;
     const std::size_t on  = 9600;
     const auto        y   = run_in_blocks<stage>(still(), pluck<TypeParam>(48000, on));
@@ -151,7 +145,7 @@ TYPED_TEST(AutowahTest, APluckSweepsTheCutoffUpWithinOneAndItFallsBackWhenTheInp
 }
 
 
-TYPED_TEST(AutowahTest, AShorterAttackReachesItsTopSooner) {
+TYPED_TEST(autowah_formats, AShorterAttackReachesItsTopSooner) {
     using stage                 = cattools::autowah_stage<TypeParam, 1, false, true>;
     cattools::autowah_spec fast = still();
     cattools::autowah_spec slow = still();
@@ -164,7 +158,7 @@ TYPED_TEST(AutowahTest, AShorterAttackReachesItsTopSooner) {
 }
 
 
-TYPED_TEST(AutowahTest, WithTheSensitivityOffTheSweepStaysAtZeroAndTheFilterRestsAtTheBias) {
+TYPED_TEST(autowah_formats, WithTheSensitivityOffTheSweepStaysAtZeroAndTheFilterRestsAtTheBias) {
     using stage                = cattools::autowah_stage<TypeParam, 1, false, true>;
     cattools::autowah_spec off = still();
     off.sensitivity            = -60.0;
@@ -179,7 +173,7 @@ TYPED_TEST(AutowahTest, WithTheSensitivityOffTheSweepStaysAtZeroAndTheFilterRest
 }
 
 
-TYPED_TEST(AutowahTest, TheLowPassPassesAConstantAndTheBandPassHoldsItOut) {
+TYPED_TEST(autowah_formats, TheLowPassPassesAConstantAndTheBandPassHoldsItOut) {
     using stage               = cattools::autowah_stage<TypeParam, 1>;
     cattools::autowah_spec lp = still();
     lp.sensitivity            = -60.0;
@@ -193,7 +187,7 @@ TYPED_TEST(AutowahTest, TheLowPassPassesAConstantAndTheBandPassHoldsItOut) {
 }
 
 
-TYPED_TEST(AutowahTest, AMixOfNoneIsTheInputTimesTheGain) {
+TYPED_TEST(autowah_formats, AMixOfNoneIsTheInputTimesTheGain) {
     using stage                = cattools::autowah_stage<TypeParam, 2>;
     cattools::autowah_spec dry = still();
     dry.mix                    = 0.0;
@@ -207,7 +201,7 @@ TYPED_TEST(AutowahTest, AMixOfNoneIsTheInputTimesTheGain) {
 }
 
 
-TYPED_TEST(AutowahTest, TheKeyDrivesTheSweepAndNotTheAudio) {
+TYPED_TEST(autowah_formats, TheKeyDrivesTheSweepAndNotTheAudio) {
     using stage = cattools::autowah_stage<TypeParam, 1, true, true>;
     // The audio silent and the key loud: the sweep rises and the output stays silent.
     const auto             key = pluck<TypeParam>(4800, 4800);
@@ -229,7 +223,7 @@ TYPED_TEST(AutowahTest, TheKeyDrivesTheSweepAndNotTheAudio) {
 }
 
 
-TYPED_TEST(AutowahTest, ChannelsAreIndependentAndTheBlockDoesNotMatter) {
+TYPED_TEST(autowah_formats, ChannelsAreIndependentAndTheBlockDoesNotMatter) {
     using stereo             = cattools::autowah_stage<TypeParam, 2>;
     using mono               = cattools::autowah_stage<TypeParam, 1>;
     const auto             a = pluck<TypeParam>(4800, 3000, 110.0);
@@ -245,7 +239,7 @@ TYPED_TEST(AutowahTest, ChannelsAreIndependentAndTheBlockDoesNotMatter) {
 }
 
 
-TYPED_TEST(AutowahTest, TheDrivenCircuitStaysBoundedAndADriveOfNoneIsClean) {
+TYPED_TEST(autowah_formats, TheDrivenCircuitStaysBoundedAndADriveOfNoneIsClean) {
     using stage                   = cattools::autowah_stage<TypeParam, 1>;
     cattools::autowah_spec driven = still();
     driven.drive                  = 24.0;
@@ -262,7 +256,7 @@ TYPED_TEST(AutowahTest, TheDrivenCircuitStaysBoundedAndADriveOfNoneIsClean) {
 }
 
 
-TYPED_TEST(AutowahTest, AfterItsTailTheOutputAndTheSweepHaveLetGo) {
+TYPED_TEST(autowah_formats, AfterItsTailTheOutputAndTheSweepHaveLetGo) {
     using stage = cattools::autowah_stage<TypeParam, 1, false, true>;
     for (const double res : {0.0, 0.55, 0.95}) {
         cattools::autowah_spec s = still();
@@ -280,7 +274,7 @@ TYPED_TEST(AutowahTest, AfterItsTailTheOutputAndTheSweepHaveLetGo) {
 }
 
 
-TYPED_TEST(AutowahTest, ADrivenSectionThatCanOscillateReportsAnEndlessTail) {
+TYPED_TEST(autowah_formats, ADrivenSectionThatCanOscillateReportsAnEndlessTail) {
     using stage              = cattools::autowah_stage<TypeParam, 1>;
     cattools::autowah_spec s = still();
     s.drive                  = 6.0;
@@ -291,7 +285,7 @@ TYPED_TEST(AutowahTest, ADrivenSectionThatCanOscillateReportsAnEndlessTail) {
 }
 
 
-TYPED_TEST(AutowahTest, TheLatencyIsTheSectionsDelayAtTheBiasAndGrowsWhenDriven) {
+TYPED_TEST(autowah_formats, TheLatencyIsTheSectionsDelayAtTheBiasAndGrowsWhenDriven) {
     using stage                  = cattools::autowah_stage<TypeParam, 1>;
     const auto             clean = stage::make(still(), k_rate)->latency();
     cattools::autowah_spec d     = still();
@@ -304,7 +298,7 @@ TYPED_TEST(AutowahTest, TheLatencyIsTheSectionsDelayAtTheBiasAndGrowsWhenDriven)
 }
 
 
-TYPED_TEST(AutowahTest, AChangeRampsTheNumbersToTheNewDesignAndAChangeOfCircuitJumps) {
+TYPED_TEST(autowah_formats, AChangeRampsTheNumbersToTheNewDesignAndAChangeOfCircuitJumps) {
     using stage              = cattools::autowah_stage<TypeParam, 1>;
     cattools::autowah_spec a = cattools::autowah_spec{};
     cattools::autowah_spec b = a;
@@ -335,7 +329,7 @@ TYPED_TEST(AutowahTest, AChangeRampsTheNumbersToTheNewDesignAndAChangeOfCircuitJ
 }
 
 
-TYPED_TEST(AutowahTest, TheFactoryVoicingsAreMadeAndTheFixedFilterHasItsSensitivityOff) {
+TYPED_TEST(autowah_formats, TheFactoryVoicingsAreMadeAndTheFixedFilterHasItsSensitivityOff) {
     using stage = cattools::autowah_stage<TypeParam, 1>;
     for (const auto& v : cattools::autowah_factory) {
         EXPECT_TRUE(stage::make(v, k_rate).has_value());
@@ -359,7 +353,7 @@ TEST(AutowahFormats, FloatStandsNearDouble) {
 }
 
 
-TYPED_TEST(AutowahTest, TheHostsClearIsAFreshStartAndAControlThreadSetsWhileAudioRuns) {
+TYPED_TEST(autowah_formats, TheHostsClearIsAFreshStartAndAControlThreadSetsWhileAudioRuns) {
     using host   = cattools::autowah<TypeParam>;
     auto       a = std::make_unique<host>();
     auto       b = std::make_unique<host>();

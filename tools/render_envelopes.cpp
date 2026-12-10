@@ -12,6 +12,7 @@
 // Copyright 2026 Timothy Place
 
 #include <algorithm>
+#include <array>
 #include <cmath>
 #include <cstddef>
 #include <cstdio>
@@ -33,6 +34,33 @@ namespace {
         bool                accents; ///< every third note at 2
     };
 
+
+    constexpr auto        k_sixteenth = static_cast<std::size_t>(k_rate * 60.0 / 110.0 / 4.0); ///< at 110 bpm
+    constexpr std::size_t k_bar       = 16 * k_sixteenth;
+    constexpr double      k_notes[16] = {45, 57, 52, 45, 55, 45, 57, 60, 45, 57, 52, 45, 64, 62, 60, 57}; ///< MIDI
+
+
+    /// The phrase's gate and its two detuned saws, whose phases `phase` carries from phrase to
+    /// phrase, into `gate` and `saw`.
+    void played(const phrase& p, std::vector<float>& gate, std::vector<float>& saw, std::array<double, 2>& phase) {
+        for (std::size_t n = 0; n < gate.size(); ++n) {
+            const std::size_t step = n / k_sixteenth;
+            const bool        held =
+                step < 32 && (p.envelope.release > 200.0 ? (step % 8) < 7 : (n % k_sixteenth) < k_sixteenth / 2);
+            const bool loud   = p.accents && step % 3 == 0;
+            gate[n]           = held ? (loud ? 2.0f : 1.0f) : 0.0f;
+            const double note = k_notes[(p.envelope.release > 200.0 ? (step / 8) * 8 : step) % 16];
+            double       x    = 0.0;
+            for (int v = 0; v < 2; ++v) {
+                const double hz = 440.0 * std::exp2((note - 69.0) / 12.0) * (v == 0 ? 1.0 : 1.004);
+                phase[static_cast<std::size_t>(v)] += hz / k_rate;
+                phase[static_cast<std::size_t>(v)] -= std::floor(phase[static_cast<std::size_t>(v)]);
+                x += phase[static_cast<std::size_t>(v)] - 0.5;
+            }
+            saw[n] = static_cast<float>(x);
+        }
+    }
+
 } // namespace
 
 
@@ -42,10 +70,6 @@ int main(int argc, char** argv) {
         return 2;
     }
     const std::string dir = argv[1];
-
-    const auto        sixteenth = static_cast<std::size_t>(k_rate * 60.0 / 110.0 / 4.0);
-    const std::size_t bar       = 16 * sixteenth;
-    const double      notes[16] = {45, 57, 52, 45, 55, 45, 57, 60, 45, 57, 52, 45, 64, 62, 60, 57}; // MIDI
 
     cattools::adsr_spec pluck{};
     pluck.attack  = 2.0;
@@ -72,8 +96,8 @@ int main(int argc, char** argv) {
     const phrase phrases[4] = {
         {pluck, clean, 1.0, false}, {swell, warm, 3.0, false}, {accent, swing, 1.0, true}, {linear, clean, 1.0, false}};
 
-    std::vector<float> out;
-    double             phase[2] = {0.0, 0.0};
+    std::vector<float>    out;
+    std::array<double, 2> phase{};
     for (const phrase& p : phrases) {
         auto                                  env = *cattools::adsr_stage<float, 1>::make(p.envelope, k_rate);
         auto                                  amp = *cattools::vca_stage<float, 1>::make(p.amplifier, k_rate);
@@ -83,25 +107,10 @@ int main(int argc, char** argv) {
         env.reset(env_st);
         amp.reset(amp_st);
 
-        const std::size_t  frames = 2 * bar + (p.envelope.release > 200.0 ? bar : bar / 4);
+        const std::size_t  frames = 2 * k_bar + (p.envelope.release > 200.0 ? k_bar : k_bar / 4);
         std::vector<float> gate(frames, 0.0f);
         std::vector<float> saw(frames, 0.0f);
-        for (std::size_t n = 0; n < frames; ++n) {
-            const std::size_t step = n / sixteenth;
-            const bool        held =
-                step < 32 && (p.envelope.release > 200.0 ? (step % 8) < 7 : (n % sixteenth) < sixteenth / 2);
-            const bool loud   = p.accents && step % 3 == 0;
-            gate[n]           = held ? (loud ? 2.0f : 1.0f) : 0.0f;
-            const double note = notes[(p.envelope.release > 200.0 ? (step / 8) * 8 : step) % 16];
-            double       x    = 0.0;
-            for (int v = 0; v < 2; ++v) {
-                const double hz = 440.0 * std::exp2((note - 69.0) / 12.0) * (v == 0 ? 1.0 : 1.004);
-                phase[v] += hz / k_rate;
-                phase[v] -= std::floor(phase[v]);
-                x += phase[v] - 0.5;
-            }
-            saw[n] = static_cast<float>(x);
-        }
+        played(p, gate, saw, phase);
 
         std::vector<float> envelope(frames);
         static_cast<void>(env.run(env_st, none, catenae::span<const float>(gate), catenae::span<float>(envelope)));

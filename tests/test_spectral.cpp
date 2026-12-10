@@ -80,7 +80,7 @@ namespace {
     std::vector<typename Stage::sample_type> run_in_blocks(const typename Stage::spec_type&                spec,
                                                            const std::vector<typename Stage::sample_type>& x,
                                                            std::size_t                                     block) {
-        using T           = typename Stage::sample_type;
+        using sample      = typename Stage::sample_type;
         auto       design = std::make_unique<typename Stage::design_type>(); // what a viewing stage views
         const auto stage  = made<Stage>(spec, *design);
         EXPECT_TRUE(stage.has_value());
@@ -88,40 +88,34 @@ namespace {
         stage->reset(*st);
         catenae::no_workspace none{};
         const std::size_t     frames = x.size() / In;
-        std::vector<T>        y(frames);
+        std::vector<sample>   y(frames);
         for (std::size_t at = 0; at < frames; at += block) {
             const std::size_t n = std::min(block, frames - at);
-            stage->run(*st, none, catenae::span<const T>(x.data() + at * In, n * In),
-                       catenae::span<T>(y.data() + at, n));
+            stage->run(*st, none, catenae::span<const sample>(x.data() + at * In, n * In),
+                       catenae::span<sample>(y.data() + at, n));
         }
         return y;
     }
 
 
     template <typename T>
-    class SpectralTest : public ::testing::Test {};
+    class spectral_formats : public ::testing::Test {};
 
-    using Formats = ::testing::Types<float, double>;
-    /// Each case named for its format.
-    struct format_names {
-        template <typename T>
-        static std::string GetName(int) {
-            return std::is_same<T, float>::value ? "float" : "double";
-        }
-    };
+    using formats = ::testing::Types<float, double>;
 
-    TYPED_TEST_SUITE(SpectralTest, Formats, format_names);
+
+    TYPED_TEST_SUITE(spectral_formats, formats, ); // the empty name generator: Clang asks for the third argument
 
 
     template <typename T>
-    class VocoderTest : public ::testing::Test {};
+    class vocoder_formats : public ::testing::Test {};
 
-    TYPED_TEST_SUITE(VocoderTest, Formats, format_names);
+    TYPED_TEST_SUITE(vocoder_formats, formats, );
 
 } // namespace
 
 
-TYPED_TEST(SpectralTest, AreStagesWhoseConfigurationIsPlainNumbers) {
+TYPED_TEST(spectral_formats, AreStagesWhoseConfigurationIsPlainNumbers) {
     using nr      = cattools::nr_stage<TypeParam, 512>;
     using spectra = cattools::spectra_stage<TypeParam, 512>;
     static_assert(catenae::is_stage<nr>::value && catenae::is_stage<spectra>::value, "stages");
@@ -136,7 +130,7 @@ TYPED_TEST(SpectralTest, AreStagesWhoseConfigurationIsPlainNumbers) {
 }
 
 
-TYPED_TEST(SpectralTest, RefuseANumberNotFiniteAndHoldTheirRanges) {
+TYPED_TEST(spectral_formats, RefuseANumberNotFiniteAndHoldTheirRanges) {
     using nr         = cattools::nr_stage<TypeParam, 512>;
     using spectra    = cattools::spectra_stage<TypeParam, 512>;
     const double nan = std::numeric_limits<double>::quiet_NaN();
@@ -149,7 +143,7 @@ TYPED_TEST(SpectralTest, RefuseANumberNotFiniteAndHoldTheirRanges) {
 }
 
 
-TYPED_TEST(SpectralTest, OpenTheyAreTheInputExactlyNFramesLater) {
+TYPED_TEST(spectral_formats, OpenTheyAreTheInputExactlyNFramesLater) {
     // A threshold of 0 passes every bin, and a remap of 1 is the identity: the input comes back,
     // N frames late, within the transforms' roundings.
     const auto   x   = noise<TypeParam>(8192, 0.5);
@@ -166,7 +160,7 @@ TYPED_TEST(SpectralTest, OpenTheyAreTheInputExactlyNFramesLater) {
 }
 
 
-TYPED_TEST(SpectralTest, AnyBlockingGivesTheSameSamples) {
+TYPED_TEST(spectral_formats, AnyBlockingGivesTheSameSamples) {
     const auto x = noise<TypeParam>(6000, 0.5);
     using nr     = cattools::nr_stage<TypeParam, 1024>;
     const auto a = run_in_blocks<nr>({0.05, 2.0}, x, 1);
@@ -175,7 +169,7 @@ TYPED_TEST(SpectralTest, AnyBlockingGivesTheSameSamples) {
 }
 
 
-TYPED_TEST(SpectralTest, TheGateStopsAToneBelowItsThresholdAndPassesOneAbove) {
+TYPED_TEST(spectral_formats, TheGateStopsAToneBelowItsThresholdAndPassesOneAbove) {
     // Under the Hann window a sine's bin, scaled by 2/N, is half its amplitude, and its two
     // neighbours half that: a tone of 0.02 reads 0.01 at its bin. A threshold of 0.05 at a slope of
     // 4 takes that bin down by (0.01 / 0.05)^4, 56 dB, and its neighbours by 80 dB, and the tone
@@ -191,7 +185,7 @@ TYPED_TEST(SpectralTest, TheGateStopsAToneBelowItsThresholdAndPassesOneAbove) {
 }
 
 
-TYPED_TEST(SpectralTest, ARemapOfAHalfMovesATonesBinsUpAnOctave) {
+TYPED_TEST(spectral_formats, ARemapOfAHalfMovesATonesBinsUpAnOctave) {
     using spectra   = cattools::spectra_stage<TypeParam, 1024>;
     const double hz = 750.0; // bin 16: output bins 31 to 33 read it
     const auto   y  = run_in_blocks<spectra>({0.5}, sine<TypeParam>(hz, 16384, 0.25), 64);
@@ -200,7 +194,7 @@ TYPED_TEST(SpectralTest, ARemapOfAHalfMovesATonesBinsUpAnOctave) {
 }
 
 
-TYPED_TEST(SpectralTest, TheSizeAMaxObjectIsGivenPicksItsType) {
+TYPED_TEST(spectral_formats, TheSizeAMaxObjectIsGivenPicksItsType) {
     std::size_t picked = 0;
     EXPECT_TRUE(cattools::with_fft_size(2048, [&](auto size) { picked = decltype(size)::value; }));
     EXPECT_EQ(picked, 2048u);
@@ -210,7 +204,7 @@ TYPED_TEST(SpectralTest, TheSizeAMaxObjectIsGivenPicksItsType) {
 }
 
 
-TYPED_TEST(SpectralTest, TheHostsClearIsAFreshStartAndAControlThreadSetsWhileAudioRuns) {
+TYPED_TEST(spectral_formats, TheHostsClearIsAFreshStartAndAControlThreadSetsWhileAudioRuns) {
     using host   = cattools::spectra<TypeParam, 512>;
     auto       a = std::make_unique<host>();
     auto       b = std::make_unique<host>();
@@ -246,7 +240,7 @@ TYPED_TEST(SpectralTest, TheHostsClearIsAFreshStartAndAControlThreadSetsWhileAud
 }
 
 
-TYPED_TEST(VocoderTest, IsAStageOfTwoSignalsInAndOneOut) {
+TYPED_TEST(vocoder_formats, IsAStageOfTwoSignalsInAndOneOut) {
     using stage = cattools::vocoder_stage<TypeParam>;
     static_assert(catenae::is_stage<stage>::value, "a stage");
     static_assert(stage::input_port::channels == 2 && stage::output_port::channels == 1, "modulator, carrier");
@@ -282,7 +276,7 @@ namespace {
 } // namespace
 
 
-TYPED_TEST(VocoderTest, SilenceOnEitherSideIsSilenceOut) {
+TYPED_TEST(vocoder_formats, SilenceOnEitherSideIsSilenceOut) {
     // The carrier is what is heard: none, nothing; and a band's envelope is the modulator's: none,
     // nothing.
     using stage      = cattools::vocoder_stage<TypeParam>;
@@ -291,14 +285,14 @@ TYPED_TEST(VocoderTest, SilenceOnEitherSideIsSilenceOut) {
     const auto saw   = sine<TypeParam>(220.0, 8000, 0.5);
     for (const auto& y : {run_in_blocks<stage, 2>({}, pair_of(voice, quiet), 64),
                           run_in_blocks<stage, 2>({}, pair_of(quiet, saw), 64)}) {
-        EXPECT_TRUE(std::all_of(y.begin(), y.end(), [](TypeParam v) { return v == TypeParam(0); }));
+        EXPECT_TRUE(std::all_of(y.begin(), y.end(), [](TypeParam v) { return std::fpclassify(v) == FP_ZERO; }));
     }
     const auto both = run_in_blocks<stage, 2>({}, pair_of(voice, saw), 64);
     EXPECT_GT(*std::max_element(both.begin(), both.end()), TypeParam(1e-3));
 }
 
 
-TYPED_TEST(VocoderTest, AMixOfNoneIsTheCarrier) {
+TYPED_TEST(vocoder_formats, AMixOfNoneIsTheCarrier) {
     using stage = cattools::vocoder_stage<TypeParam>;
     cattools::vocoder_spec spec{};
     spec.mix           = 0.0;
@@ -308,7 +302,7 @@ TYPED_TEST(VocoderTest, AMixOfNoneIsTheCarrier) {
 }
 
 
-TYPED_TEST(VocoderTest, AnyBlockingGivesTheSameSamplesAndASeedReplays) {
+TYPED_TEST(vocoder_formats, AnyBlockingGivesTheSameSamplesAndASeedReplays) {
     using stage = cattools::vocoder_stage<TypeParam>;
     cattools::vocoder_spec spec{};
     spec.sibilance = 0.5;
@@ -325,7 +319,7 @@ TYPED_TEST(VocoderTest, AnyBlockingGivesTheSameSamplesAndASeedReplays) {
 }
 
 
-TYPED_TEST(VocoderTest, TheHostsClearIsAFreshStart) {
+TYPED_TEST(vocoder_formats, TheHostsClearIsAFreshStart) {
     using host               = cattools::vocoder<TypeParam>;
     auto                   a = std::make_unique<host>();
     auto                   b = std::make_unique<host>();

@@ -1,0 +1,11 @@
+# catenae's formatting hook (submodules/catenae/.pre-commit-config.yaml), carried: run
+# `pre-commit install` once per clone; `git commit` then formats staged C/C++ with the pinned
+# clang-format, the version CI's style job runs (`pre-commit run --all-files`). catenae's own
+# files are its own, so the submodule is not formatted here.
+repos:
+  - repo: https://github.com/pre-commit/mirrors-clang-format
+    rev: v18.1.3            # the clang-format version CI runs
+    hooks:
+      - id: clang-format
+        types_or: [c, c++]
+        exclude: '^submodules/'

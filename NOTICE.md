@@ -35,6 +35,10 @@ under TapTools' license, which follows. CatTools itself has no license yet.
 | `include/cattools/ondes.h` | `ondes.h` | `a2b2260` | the voice: the heterodyne envelope's closed form and the detector, the ribbon's law, the nominal grid drives, the key's place, the polarity, the power stage, the DC blocker, the factors and their decimator's corner, the defaults |
 | `include/cattools/diffuseur.h` | `diffuseur.h`, `tape_loop.h`, `vca.h` | `a2b2260` | the diffuseurs: the transducer's squared term, saturator and DC blocker, the equal-power mix, the plate's eight Rayleigh ratios, weights, doublet split and scatter, the two-pole resonator's normalization and pole cap, the strings' loop length, Hermite read, damping and loop-gain compensation and cap, the twelve tunings and their scatter's hash, the sum's normalization, the ranges and the defaults |
 
+CatTools also carries its tooling from catenae (`tap/catenae`, at `77d0171`), its own
+submodule, which has no license yet: `.clang-format`, `.clang-tidy`, `scripts/tidy.sh` and the
+pre-commit configuration, each changed only for CatTools' paths.
+
 TapTools' license:
 
 ```

@@ -98,23 +98,17 @@ namespace {
 
 
     template <typename T>
-    class Tb303Test : public ::testing::Test {};
+    class tb303_formats : public ::testing::Test {};
 
-    using Formats = ::testing::Types<float, double>;
-    /// Each case named for its format.
-    struct format_names {
-        template <typename T>
-        static std::string GetName(int) {
-            return std::is_same<T, float>::value ? "float" : "double";
-        }
-    };
+    using formats = ::testing::Types<float, double>;
 
-    TYPED_TEST_SUITE(Tb303Test, Formats, format_names);
+
+    TYPED_TEST_SUITE(tb303_formats, formats, ); // the empty name generator: Clang asks for the third argument
 
 } // namespace
 
 
-TYPED_TEST(Tb303Test, IsAStageWhoseConfigurationIsPlainNumbers) {
+TYPED_TEST(tb303_formats, IsAStageWhoseConfigurationIsPlainNumbers) {
     using stage = cattools::tb303<TypeParam>;
     static_assert(catenae::is_stage<stage>::value, "a stage");
     static_assert(stage::input_port::channels == 2, "pitch and gate");
@@ -126,7 +120,7 @@ TYPED_TEST(Tb303Test, IsAStageWhoseConfigurationIsPlainNumbers) {
 }
 
 
-TYPED_TEST(Tb303Test, RefusesANumberNotFiniteAndARateNotAboveZero) {
+TYPED_TEST(tb303_formats, RefusesANumberNotFiniteAndARateNotAboveZero) {
     using stage = cattools::tb303<TypeParam>;
     cattools::tb303_spec s{};
     s.envmod = std::numeric_limits<double>::infinity();
@@ -136,14 +130,14 @@ TYPED_TEST(Tb303Test, RefusesANumberNotFiniteAndARateNotAboveZero) {
 }
 
 
-TYPED_TEST(Tb303Test, IsSilentUntilTheGateRises) {
+TYPED_TEST(tb303_formats, IsSilentUntilTheGateRises) {
     rig<TypeParam> v(open_voice());
     const auto     y = v.play(45.0, 0.0, 4800);
     EXPECT_EQ(peak_of(y), 0.0);
 }
 
 
-TYPED_TEST(Tb303Test, PlaysThePitchItIsGiven) {
+TYPED_TEST(tb303_formats, PlaysThePitchItIsGiven) {
     for (const double tuning : {0.0, 100.0, -350.0}) {
         auto spec   = open_voice();
         spec.tuning = tuning;
@@ -155,7 +149,7 @@ TYPED_TEST(Tb303Test, PlaysThePitchItIsGiven) {
 }
 
 
-TYPED_TEST(Tb303Test, APitchMovedWhileTheGateIsHeldSlides) {
+TYPED_TEST(tb303_formats, APitchMovedWhileTheGateIsHeldSlides) {
     rig<TypeParam> v(open_voice());
     v.play(48.0, 1.0, 4800);
     const TypeParam vca = v.st->vca;
@@ -171,7 +165,7 @@ TYPED_TEST(Tb303Test, APitchMovedWhileTheGateIsHeldSlides) {
 }
 
 
-TYPED_TEST(Tb303Test, ANewNoteAfterTheGateFallsJumps) {
+TYPED_TEST(tb303_formats, ANewNoteAfterTheGateFallsJumps) {
     rig<TypeParam> v(open_voice());
     v.play(48.0, 1.0, 4800);
     v.play(48.0, 0.0, 10);
@@ -181,7 +175,7 @@ TYPED_TEST(Tb303Test, ANewNoteAfterTheGateFallsJumps) {
 }
 
 
-TYPED_TEST(Tb303Test, TheGatesAmplitudeAboveOneAccents) {
+TYPED_TEST(tb303_formats, TheGatesAmplitudeAboveOneAccents) {
     auto spec   = open_voice();
     spec.accent = 1.0;
     rig<TypeParam> plain(spec);
@@ -193,7 +187,7 @@ TYPED_TEST(Tb303Test, TheGatesAmplitudeAboveOneAccents) {
 }
 
 
-TYPED_TEST(Tb303Test, AccentsCloseTogetherChargeTheSweepHigher) {
+TYPED_TEST(tb303_formats, AccentsCloseTogetherChargeTheSweepHigher) {
     auto spec      = open_voice();
     spec.cutoff    = 300.0;
     spec.envmod    = 0.5;
@@ -215,7 +209,7 @@ TYPED_TEST(Tb303Test, AccentsCloseTogetherChargeTheSweepHigher) {
 }
 
 
-TYPED_TEST(Tb303Test, AfterTheGateFallsItIsSilentWithinItsTail) {
+TYPED_TEST(tb303_formats, AfterTheGateFallsItIsSilentWithinItsTail) {
     for (const auto vca : {cattools::tb303_vca::clean, cattools::tb303_vca::warm}) {
         auto spec      = open_voice();
         spec.vca       = vca;
@@ -233,7 +227,7 @@ TYPED_TEST(Tb303Test, AfterTheGateFallsItIsSilentWithinItsTail) {
 }
 
 
-TYPED_TEST(Tb303Test, AnyBlockingGivesTheSameSamples) {
+TYPED_TEST(tb303_formats, AnyBlockingGivesTheSameSamples) {
     auto spec      = open_voice();
     spec.cutoff    = 400.0;
     spec.envmod    = 0.8;
@@ -263,7 +257,7 @@ TYPED_TEST(Tb303Test, AnyBlockingGivesTheSameSamples) {
 }
 
 
-TYPED_TEST(Tb303Test, AChangeRampsItsNumbersOverTheSmoothingTime) {
+TYPED_TEST(tb303_formats, AChangeRampsItsNumbersOverTheSmoothingTime) {
     auto spec   = open_voice();
     spec.smooth = 10.0;
     rig<TypeParam> v(spec);
@@ -281,7 +275,7 @@ TYPED_TEST(Tb303Test, AChangeRampsItsNumbersOverTheSmoothingTime) {
 }
 
 
-TYPED_TEST(Tb303Test, AtToleranceZeroEverySeedIsTheSameUnit) {
+TYPED_TEST(tb303_formats, AtToleranceZeroEverySeedIsTheSameUnit) {
     auto a = open_voice();
     auto b = open_voice();
     a.seed = 3;
@@ -297,7 +291,7 @@ TYPED_TEST(Tb303Test, AtToleranceZeroEverySeedIsTheSameUnit) {
 }
 
 
-TYPED_TEST(Tb303Test, TheHostsMessagesArriveInTheirOrder) {
+TYPED_TEST(tb303_formats, TheHostsMessagesArriveInTheirOrder) {
     using voice = cattools::tb303_voice<TypeParam>;
     auto spec   = open_voice();
     auto host   = std::make_unique<voice>();
@@ -334,7 +328,7 @@ TYPED_TEST(Tb303Test, TheHostsMessagesArriveInTheirOrder) {
 }
 
 
-TYPED_TEST(Tb303Test, PastSixteenMessagesBetweenBlocksTheOldestAreLost) {
+TYPED_TEST(tb303_formats, PastSixteenMessagesBetweenBlocksTheOldestAreLost) {
     using voice = cattools::tb303_voice<TypeParam>;
     auto a      = std::make_unique<voice>();
     auto b      = std::make_unique<voice>();
@@ -355,7 +349,7 @@ TYPED_TEST(Tb303Test, PastSixteenMessagesBetweenBlocksTheOldestAreLost) {
 }
 
 
-TYPED_TEST(Tb303Test, TheHostRunsFromItsSignalsAsTheStageDoes) {
+TYPED_TEST(tb303_formats, TheHostRunsFromItsSignalsAsTheStageDoes) {
     using voice = cattools::tb303_voice<TypeParam>;
     auto host   = std::make_unique<voice>();
     ASSERT_TRUE(host->prepare(k_rate, open_voice()).has_value());
@@ -374,7 +368,7 @@ TYPED_TEST(Tb303Test, TheHostRunsFromItsSignalsAsTheStageDoes) {
 }
 
 
-TYPED_TEST(Tb303Test, AControlThreadPlaysWhileTheAudioThreadRuns) {
+TYPED_TEST(tb303_formats, AControlThreadPlaysWhileTheAudioThreadRuns) {
     using voice = cattools::tb303_voice<TypeParam>;
     auto host   = std::make_unique<voice>();
     ASSERT_TRUE(host->prepare(k_rate, open_voice()).has_value());

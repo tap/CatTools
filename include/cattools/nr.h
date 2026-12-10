@@ -34,99 +34,101 @@
 #include "catenae/expected.h"
 #include "catenae/stage.h"
 #include "cattools/host.h"
+#include "cattools/namespace.h"
 #include "cattools/spectral.h"
 
-namespace cattools {
-
-    /// tap.nr~'s attributes, at its defaults.
-    struct nr_spec {
-        double threshold = 0.01; ///< a bin below this amplitude is attenuated: 0 to 1, 0 passes all
-        double slope     = 2.0;  ///< the knee: 0 passes all, higher toward a hard gate; 0 to 64
-    };
+CATTOOLS_BEGIN_NAMESPACE
 
 
-    /// The gate's numbers, in S.
-    template <typename S>
-    struct nr_design {
-        using spec_type = nr_spec; ///< what it is made from
+/// tap.nr~'s attributes, at its defaults.
+struct nr_spec {
+    double threshold = 0.01; ///< a bin below this amplitude is attenuated: 0 to 1, 0 passes all
+    double slope     = 2.0;  ///< the knee: 0 passes all, higher toward a hard gate; 0 to 64
+};
 
-        S threshold; ///< the amplitude below which a bin is attenuated
-        S slope;     ///< the exponent of its attenuation
 
-        /// The design of `spec`, its numbers held to tap.nr~'s ranges; `invalid_argument` where one
-        /// is not finite. The rate is not read.
-        static catenae::expected<nr_design, catenae::status> make(const nr_spec& spec, double) noexcept {
-            if (!(std::isfinite(spec.threshold) && std::isfinite(spec.slope))) {
-                return catenae::unexpected<catenae::status>(catenae::status::invalid_argument);
+/// The gate's numbers, in S.
+template <typename S>
+struct nr_design {
+    using spec_type = nr_spec; ///< what it is made from
+
+    S threshold; ///< the amplitude below which a bin is attenuated
+    S slope;     ///< the exponent of its attenuation
+
+    /// The design of `spec`, its numbers held to tap.nr~'s ranges; `invalid_argument` where one
+    /// is not finite. The rate is not read.
+    static catenae::expected<nr_design, catenae::status> make(const nr_spec& spec, double) noexcept {
+        if (!(std::isfinite(spec.threshold) && std::isfinite(spec.slope))) {
+            return catenae::unexpected<catenae::status>(catenae::status::invalid_argument);
+        }
+        return nr_design{static_cast<S>(std::clamp(spec.threshold, 0.0, 1.0)),
+                         static_cast<S>(std::clamp(spec.slope, 0.0, 64.0))};
+    }
+};
+
+
+/// The gate over a spectrum of `Bins` bins a channel, `Ch` channels.
+template <typename S, std::size_t Bins, std::size_t Ch>
+class nr_gate : public catenae::one_to_one_immediate {
+  public:
+    using bin                           = catenae::complex<S>;            ///< what the ports hold
+    using input_port                    = catenae::spectrum<S, Ch, Bins>; ///< the spectrum
+    using output_port                   = catenae::spectrum<S, Ch, Bins>; ///< gated
+    using workspace                     = catenae::no_workspace;          ///< nothing
+    using design_type                   = nr_design<S>;                   ///< what it runs
+    static constexpr bool is_in_place   = true;
+    static constexpr bool rests_at_zero = true;
+
+    /// Nothing remembered.
+    struct state {};
+
+    /// A gate of `design`.
+    explicit constexpr nr_gate(const design_type& design) noexcept
+    : m_design(design) {}
+
+    /// The design it runs.
+    constexpr const design_type& design() const noexcept {
+        return m_design;
+    }
+
+    /// A new design, from the next frame.
+    void set_design(const design_type& design) noexcept {
+        m_design = design;
+    }
+
+    /// Each bin of each frame gated.
+    std::size_t run(state&, workspace&, catenae::span<const bin> in, catenae::span<bin> out) const noexcept {
+        constexpr std::size_t width  = Ch * Bins;
+        constexpr int         size   = static_cast<int>(2 * (Bins - 1));
+        const S               scale  = static_cast<S>(2.0 / size);
+        const std::size_t     frames = in.size() / width;
+        const S               thr    = m_design.threshold;
+        for (std::size_t i = 0; i < frames * width; ++i) {
+            const bin x    = in[i];
+            const S   mag  = std::sqrt(x.re * x.re + x.im * x.im) * scale;
+            S         gain = S(1);
+            if (thr > S(0) && mag < thr) {
+                gain = m_design.slope <= S(0) ? S(1) : std::pow(mag / thr, m_design.slope);
             }
-            return nr_design{static_cast<S>(std::clamp(spec.threshold, 0.0, 1.0)),
-                             static_cast<S>(std::clamp(spec.slope, 0.0, 64.0))};
+            out[i] = bin{x.re * gain, x.im * gain};
         }
-    };
+        return frames;
+    }
+
+  private:
+    design_type m_design;
+};
 
 
-    /// The gate over a spectrum of `Bins` bins a channel, `Ch` channels.
-    template <typename S, std::size_t Bins, std::size_t Ch>
-    class nr_gate : public catenae::one_to_one_immediate {
-      public:
-        using bin                           = catenae::complex<S>;            ///< what the ports hold
-        using input_port                    = catenae::spectrum<S, Ch, Bins>; ///< the spectrum
-        using output_port                   = catenae::spectrum<S, Ch, Bins>; ///< gated
-        using workspace                     = catenae::no_workspace;          ///< nothing
-        using design_type                   = nr_design<S>;                   ///< what it runs
-        static constexpr bool is_in_place   = true;
-        static constexpr bool rests_at_zero = true;
+/// tap.nr~'s stage: the gate between an STFT of N and its inverse.
+template <typename S, std::size_t N = 1024, std::size_t Ch = 1>
+using nr_stage = spectral_stage<S, N, nr_gate, Ch>;
 
-        /// Nothing remembered.
-        struct state {};
+/// tap.nr~ as a host holds it, of size N.
+template <typename S, std::size_t N = 1024, std::size_t Ch = 1>
+using nr = host<nr_stage<S, N, Ch>>;
 
-        /// A gate of `design`.
-        explicit constexpr nr_gate(const design_type& design) noexcept
-        : m_design(design) {}
-
-        /// The design it runs.
-        constexpr const design_type& design() const noexcept {
-            return m_design;
-        }
-
-        /// A new design, from the next frame.
-        void set_design(const design_type& design) noexcept {
-            m_design = design;
-        }
-
-        /// Each bin of each frame gated.
-        std::size_t run(state&, workspace&, catenae::span<const bin> in, catenae::span<bin> out) const noexcept {
-            constexpr std::size_t width  = Ch * Bins;
-            constexpr int         size   = static_cast<int>(2 * (Bins - 1));
-            const S               scale  = static_cast<S>(2.0 / size);
-            const std::size_t     frames = in.size() / width;
-            const S               thr    = m_design.threshold;
-            for (std::size_t i = 0; i < frames * width; ++i) {
-                const bin x    = in[i];
-                const S   mag  = std::sqrt(x.re * x.re + x.im * x.im) * scale;
-                S         gain = S(1);
-                if (thr > S(0) && mag < thr) {
-                    gain = m_design.slope <= S(0) ? S(1) : std::pow(mag / thr, m_design.slope);
-                }
-                out[i] = bin{x.re * gain, x.im * gain};
-            }
-            return frames;
-        }
-
-      private:
-        design_type m_design;
-    };
-
-
-    /// tap.nr~'s stage: the gate between an STFT of N and its inverse.
-    template <typename S, std::size_t N = 1024, std::size_t Ch = 1>
-    using nr_stage = spectral_stage<S, N, nr_gate, Ch>;
-
-    /// tap.nr~ as a host holds it, of size N.
-    template <typename S, std::size_t N = 1024, std::size_t Ch = 1>
-    using nr = host<nr_stage<S, N, Ch>>;
-
-} // namespace cattools
+CATTOOLS_END_NAMESPACE
 
 
 namespace catenae {

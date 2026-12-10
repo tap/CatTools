@@ -9,13 +9,15 @@
 #include <cstddef>
 #include <limits>
 
-namespace cattools {
+#include "cattools/namespace.h"
 
-    /// The tail of a stage that can oscillate on its own (a ladder at its highest resonances):
-    /// no count of frames bounds it. A fraction of the largest count, so that a chain, which adds
-    /// its stages' tails, does not wrap a few of them round to a small number.
-    inline constexpr std::size_t endless_tail = std::numeric_limits<std::size_t>::max() / 64;
+CATTOOLS_BEGIN_NAMESPACE
 
-} // namespace cattools
+/// The tail of a stage that can oscillate on its own (a ladder at its highest resonances):
+/// no count of frames bounds it. A fraction of the largest count, so that a chain, which adds
+/// its stages' tails, does not wrap a few of them round to a small number.
+inline constexpr std::size_t endless_tail = std::numeric_limits<std::size_t>::max() / 64;
+
+CATTOOLS_END_NAMESPACE
 
 #endif // CATTOOLS_SUPPORT_TAIL_H

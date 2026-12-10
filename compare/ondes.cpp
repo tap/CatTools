@@ -79,10 +79,10 @@ namespace cattools_compare {
         template <typename Object, typename SpecAt>
         std::vector<double> touche_output(double rate, const std::vector<double>& x, std::size_t in_ch,
                                           SpecAt spec_at) {
-            using S               = typename Object::value_type;
-            auto           object = std::make_unique<Object>();
-            std::vector<S> in(x.begin(), x.end());
-            std::vector<S> out(x.size() / in_ch);
+            using sample               = typename Object::value_type;
+            auto                object = std::make_unique<Object>();
+            std::vector<sample> in(x.begin(), x.end());
+            std::vector<sample> out(x.size() / in_ch);
             for (std::size_t b = 0; b * k_block < out.size(); ++b) {
                 if (b % 30 == 0) {
                     const auto p = spec_at(b / 30);
@@ -93,8 +93,8 @@ namespace cattools_compare {
                         static_cast<void>(object->set(p));
                     }
                 }
-                object->process(catenae::span<const S>(in.data() + b * k_block * in_ch, k_block * in_ch),
-                                catenae::span<S>(out.data() + b * k_block, k_block));
+                object->process(catenae::span<const sample>(in.data() + b * k_block * in_ch, k_block * in_ch),
+                                catenae::span<sample>(out.data() + b * k_block, k_block));
             }
             return std::vector<double>(out.begin(), out.end());
         }
@@ -206,9 +206,9 @@ namespace cattools_compare {
                     }
 
                     const auto run = [&](auto object) {
-                        using S = typename std::remove_reference_t<decltype(*object)>::value_type;
-                        std::vector<S> in(x.begin(), x.end());
-                        std::vector<S> out(k_tube_frames);
+                        using sample = typename std::remove_reference_t<decltype(*object)>::value_type;
+                        std::vector<sample> in(x.begin(), x.end());
+                        std::vector<sample> out(k_tube_frames);
                         for (std::size_t b = 0; b * k_block < k_tube_frames; ++b) {
                             if (b % 40 == 0) {
                                 if (b == 0) {
@@ -218,8 +218,8 @@ namespace cattools_compare {
                                     static_cast<void>(object->set(spec_at(b / 40)));
                                 }
                             }
-                            object->process(catenae::span<const S>(in.data() + b * k_block, k_block),
-                                            catenae::span<S>(out.data() + b * k_block, k_block));
+                            object->process(catenae::span<const sample>(in.data() + b * k_block, k_block),
+                                            catenae::span<sample>(out.data() + b * k_block, k_block));
                         }
                         return std::vector<double>(out.begin(), out.end());
                     };
@@ -320,16 +320,16 @@ namespace cattools_compare {
                     }
 
                     const auto run = [&](auto object, auto width) {
-                        using S                 = typename std::remove_reference_t<decltype(*object)>::value_type;
+                        using sample            = typename std::remove_reference_t<decltype(*object)>::value_type;
                         constexpr std::size_t w = decltype(width)::value;
-                        std::vector<S>        in(w * k_voice_frames);
+                        std::vector<sample>   in(w * k_voice_frames);
                         for (std::size_t n = 0; n < k_voice_frames; ++n) {
-                            in[w * n] = static_cast<S>(ribbon[n]);
+                            in[w * n] = static_cast<sample>(ribbon[n]);
                             if (w == 2) {
-                                in[w * n + w - 1] = static_cast<S>(key[n]);
+                                in[w * n + w - 1] = static_cast<sample>(key[n]);
                             }
                         }
-                        std::vector<S> out(k_voice_frames);
+                        std::vector<sample> out(k_voice_frames);
                         for (std::size_t b = 0; b * k_block < k_voice_frames; ++b) {
                             if (b % 40 == 0) {
                                 if (b == 0) {
@@ -339,8 +339,8 @@ namespace cattools_compare {
                                     static_cast<void>(object->set(voice_at(variant, b / 40)));
                                 }
                             }
-                            object->process(catenae::span<const S>(in.data() + w * b * k_block, w * k_block),
-                                            catenae::span<S>(out.data() + b * k_block, k_block));
+                            object->process(catenae::span<const sample>(in.data() + w * b * k_block, w * k_block),
+                                            catenae::span<sample>(out.data() + b * k_block, k_block));
                         }
                         return std::vector<double>(out.begin(), out.end());
                     };
@@ -478,10 +478,10 @@ namespace cattools_compare {
         /// A CatTools cabinet over `x`, its spec `spec_at(change)` before blocks 0, 40, 80 and 120.
         template <typename Object, typename SpecAt>
         std::vector<double> cabinet_output(double rate, const std::vector<double>& x, SpecAt spec_at) {
-            using S               = typename Object::value_type;
-            auto           object = std::make_unique<Object>();
-            std::vector<S> in(x.begin(), x.end());
-            std::vector<S> out(x.size());
+            using sample               = typename Object::value_type;
+            auto                object = std::make_unique<Object>();
+            std::vector<sample> in(x.begin(), x.end());
+            std::vector<sample> out(x.size());
             for (std::size_t b = 0; b * k_block < out.size(); ++b) {
                 if (b % 40 == 0) {
                     if (b == 0) {
@@ -491,8 +491,8 @@ namespace cattools_compare {
                         static_cast<void>(object->set(spec_at(b / 40)));
                     }
                 }
-                object->process(catenae::span<const S>(in.data() + b * k_block, k_block),
-                                catenae::span<S>(out.data() + b * k_block, k_block));
+                object->process(catenae::span<const sample>(in.data() + b * k_block, k_block),
+                                catenae::span<sample>(out.data() + b * k_block, k_block));
             }
             return std::vector<double>(out.begin(), out.end());
         }

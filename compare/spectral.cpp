@@ -67,11 +67,11 @@ namespace cattools_compare {
         /// `spec_at(change)` before blocks 0, 64, 128 and 192.
         template <typename Object, std::size_t In = 1, typename SpecAt>
         std::vector<double> cattools_output(double rate, const std::vector<double>& x, SpecAt spec_at) {
-            using S                  = typename Object::value_type;
-            auto              object = std::make_unique<Object>();
-            std::vector<S>    in(x.begin(), x.end());
-            const std::size_t frames = x.size() / In;
-            std::vector<S>    out(frames);
+            using sample               = typename Object::value_type;
+            auto                object = std::make_unique<Object>();
+            std::vector<sample> in(x.begin(), x.end());
+            const std::size_t   frames = x.size() / In;
+            std::vector<sample> out(frames);
             for (std::size_t b = 0; b * k_block < frames; ++b) {
                 if (b % 64 == 0 && b / 64 < 4) {
                     const auto p = spec_at(b / 64);
@@ -82,8 +82,8 @@ namespace cattools_compare {
                         static_cast<void>(object->set(p));
                     }
                 }
-                object->process(catenae::span<const S>(in.data() + b * k_block * In, k_block * In),
-                                catenae::span<S>(out.data() + b * k_block, k_block));
+                object->process(catenae::span<const sample>(in.data() + b * k_block * In, k_block * In),
+                                catenae::span<sample>(out.data() + b * k_block, k_block));
             }
             return std::vector<double>(out.begin(), out.end());
         }

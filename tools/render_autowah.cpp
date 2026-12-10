@@ -13,6 +13,7 @@
 // Copyright 2026 Timothy Place
 
 #include <algorithm>
+#include <array>
 #include <cmath>
 #include <cstddef>
 #include <cstdio>
@@ -35,6 +36,54 @@ namespace {
         bool                   swept; ///< the bias swept by a design each block
     };
 
+
+    constexpr auto        k_sixteenth    = static_cast<std::size_t>(k_rate * 60.0 / 100.0 / 4.0); ///< at 100 bpm
+    constexpr std::size_t k_bar          = 16 * k_sixteenth;
+    constexpr double      k_riff[16]     = {52, 52, 64, 52, 62, 52, 59, 52, 57, 57, 64, 55, 62, 52, 59, 50}; ///< MIDI
+    constexpr double      k_chords[2][3] = {{52, 56, 59}, {57, 60, 64}};
+
+
+    /// Two bars of `notes` and half a bar's ring, `frames` frames, each voice two detuned saws
+    /// whose phases `phase` carries from phrase to phrase.
+    std::vector<float> played(line notes, std::size_t frames, std::array<double, 6>& phase) {
+        std::vector<float> x(frames, 0.0f);
+        for (std::size_t n = 0; n < frames; ++n) {
+            const std::size_t step = n / k_sixteenth;
+            if (step >= 32) {
+                continue;
+            }
+            double voices[3] = {k_riff[step % 16], 0.0, 0.0};
+            int    count     = 1;
+            double since     = static_cast<double>(n % k_sixteenth);
+            if (notes == line::bass) {
+                voices[0] = k_riff[(step / 2) * 2 % 16] - 19.0;
+                since     = static_cast<double>(n % (2 * k_sixteenth));
+            }
+            else if (notes == line::chords) {
+                const double* c = k_chords[(step / 16) % 2];
+                voices[0]       = c[0];
+                voices[1]       = c[1];
+                voices[2]       = c[2];
+                count           = 3;
+                since           = static_cast<double>(n % k_bar);
+            }
+            const double decay = notes == line::chords ? 0.9 : 0.15;
+            const double amp   = 0.5 * std::exp(-since / (decay * k_rate));
+            double       sum   = 0.0;
+            for (int v = 0; v < count; ++v) {
+                for (int d = 0; d < 2; ++d) {
+                    double&      ph = phase[static_cast<std::size_t>(2 * v + d)];
+                    const double hz = 440.0 * std::exp2((voices[v] - 69.0) / 12.0) * (d == 0 ? 1.0 : 1.005);
+                    ph += hz / k_rate;
+                    ph -= std::floor(ph);
+                    sum += ph - 0.5;
+                }
+            }
+            x[n] = static_cast<float>(amp * sum / count);
+        }
+        return x;
+    }
+
 } // namespace
 
 
@@ -44,11 +93,6 @@ int main(int argc, char** argv) {
         return 2;
     }
     const std::string dir = argv[1];
-
-    const auto        sixteenth    = static_cast<std::size_t>(k_rate * 60.0 / 100.0 / 4.0);
-    const std::size_t bar          = 16 * sixteenth;
-    const double      riff[16]     = {52, 52, 64, 52, 62, 52, 59, 52, 57, 57, 64, 55, 62, 52, 59, 50}; // MIDI
-    const double      chords[2][3] = {{52, 56, 59}, {57, 60, 64}};
 
     cattools::autowah_spec fixed  = cattools::autowah_factory[3];
     fixed.bias                    = 400.0;
@@ -68,56 +112,22 @@ int main(int argc, char** argv) {
     };
 
     using stage = cattools::autowah_stage<float, 1>;
-    std::vector<float> out;
-    double             phase[6] = {};
+    std::vector<float>    out;
+    std::array<double, 6> phase{};
     for (const phrase& p : phrases) {
         auto                  wah = *stage::make(p.spec, k_rate);
         stage::state          st{};
         catenae::no_workspace none{};
         wah.reset(st);
 
-        const std::size_t  frames = 2 * bar + bar / 2;
-        std::vector<float> x(frames, 0.0f);
-        for (std::size_t n = 0; n < frames; ++n) {
-            const std::size_t step = n / sixteenth;
-            if (step >= 32) {
-                continue;
-            }
-            double voices[3] = {riff[step % 16], 0.0, 0.0};
-            int    count     = 1;
-            double since     = static_cast<double>(n % sixteenth);
-            if (p.notes == line::bass) {
-                voices[0] = riff[(step / 2) * 2 % 16] - 19.0;
-                since     = static_cast<double>(n % (2 * sixteenth));
-            }
-            else if (p.notes == line::chords) {
-                const double* c = chords[(step / 16) % 2];
-                voices[0]       = c[0];
-                voices[1]       = c[1];
-                voices[2]       = c[2];
-                count           = 3;
-                since           = static_cast<double>(n % bar);
-            }
-            const double decay = p.notes == line::chords ? 0.9 : 0.15;
-            const double amp   = 0.5 * std::exp(-since / (decay * k_rate));
-            double       sum   = 0.0;
-            for (int v = 0; v < count; ++v) {
-                for (int d = 0; d < 2; ++d) {
-                    double&      ph = phase[2 * v + d];
-                    const double hz = 440.0 * std::exp2((voices[v] - 69.0) / 12.0) * (d == 0 ? 1.0 : 1.005);
-                    ph += hz / k_rate;
-                    ph -= std::floor(ph);
-                    sum += ph - 0.5;
-                }
-            }
-            x[n] = static_cast<float>(amp * sum / count);
-        }
+        const std::size_t        frames = 2 * k_bar + k_bar / 2;
+        const std::vector<float> x      = played(p.notes, frames, phase);
 
         std::vector<float> y(frames);
         for (std::size_t at = 0; at < frames; at += k_block) {
             if (p.swept) {
                 // 400 Hz to 1.6 kHz and back over the two bars, two octaves on a triangle.
-                const double           t   = static_cast<double>(at) / static_cast<double>(2 * bar);
+                const double           t   = static_cast<double>(at) / static_cast<double>(2 * k_bar);
                 const double           tri = 1.0 - std::abs(2.0 * std::min(t, 1.0) - 1.0);
                 cattools::autowah_spec s   = p.spec;
                 s.bias                     = 400.0 * std::exp2(2.0 * tri);

@@ -70,10 +70,10 @@ namespace cattools_compare {
         template <typename Object, typename SpecAt>
         std::vector<double> cattools_output(double rate, const std::vector<double>& x, std::size_t in_ch,
                                             std::size_t every, SpecAt spec_at) {
-            using S               = typename Object::value_type;
-            auto           object = std::make_unique<Object>();
-            std::vector<S> in(x.begin(), x.end());
-            std::vector<S> out(x.size() / in_ch);
+            using sample               = typename Object::value_type;
+            auto                object = std::make_unique<Object>();
+            std::vector<sample> in(x.begin(), x.end());
+            std::vector<sample> out(x.size() / in_ch);
             for (std::size_t b = 0; b * k_block < out.size(); ++b) {
                 if (b % every == 0 && b / every < 4) {
                     const auto p = spec_at(b / every);
@@ -84,8 +84,8 @@ namespace cattools_compare {
                         static_cast<void>(object->set(p));
                     }
                 }
-                object->process(catenae::span<const S>(in.data() + b * k_block * in_ch, k_block * in_ch),
-                                catenae::span<S>(out.data() + b * k_block, k_block));
+                object->process(catenae::span<const sample>(in.data() + b * k_block * in_ch, k_block * in_ch),
+                                catenae::span<sample>(out.data() + b * k_block, k_block));
             }
             return std::vector<double>(out.begin(), out.end());
         }

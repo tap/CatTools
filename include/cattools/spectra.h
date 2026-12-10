@@ -31,93 +31,95 @@
 #include "catenae/expected.h"
 #include "catenae/stage.h"
 #include "cattools/host.h"
+#include "cattools/namespace.h"
 #include "cattools/spectral.h"
 
-namespace cattools {
-
-    /// tap.spectra~'s attribute, at its default.
-    struct spectra_spec {
-        double remap = 1.0; ///< output bin k takes input bin round(k remap): 0 to 16
-    };
+CATTOOLS_BEGIN_NAMESPACE
 
 
-    /// The remap's number.
-    struct spectra_design {
-        using spec_type = spectra_spec; ///< what it is made from
+/// tap.spectra~'s attribute, at its default.
+struct spectra_spec {
+    double remap = 1.0; ///< output bin k takes input bin round(k remap): 0 to 16
+};
 
-        double remap; ///< the ratio of the bin read to the bin written
 
-        /// The design of `spec`, held to tap.spectra~'s range; `invalid_argument` where it is not
-        /// finite. The rate is not read.
-        static catenae::expected<spectra_design, catenae::status> make(const spectra_spec& spec, double) noexcept {
-            if (!std::isfinite(spec.remap)) {
-                return catenae::unexpected<catenae::status>(catenae::status::invalid_argument);
+/// The remap's number.
+struct spectra_design {
+    using spec_type = spectra_spec; ///< what it is made from
+
+    double remap; ///< the ratio of the bin read to the bin written
+
+    /// The design of `spec`, held to tap.spectra~'s range; `invalid_argument` where it is not
+    /// finite. The rate is not read.
+    static catenae::expected<spectra_design, catenae::status> make(const spectra_spec& spec, double) noexcept {
+        if (!std::isfinite(spec.remap)) {
+            return catenae::unexpected<catenae::status>(catenae::status::invalid_argument);
+        }
+        return spectra_design{std::clamp(spec.remap, 0.0, 16.0)};
+    }
+};
+
+
+/// The remap over a spectrum of `Bins` bins a channel, `Ch` channels.
+template <typename S, std::size_t Bins, std::size_t Ch>
+class spectra_remap : public catenae::one_to_one_immediate {
+  public:
+    using bin                           = catenae::complex<S>;            ///< what the ports hold
+    using input_port                    = catenae::spectrum<S, Ch, Bins>; ///< the spectrum
+    using output_port                   = catenae::spectrum<S, Ch, Bins>; ///< remapped
+    using workspace                     = catenae::no_workspace;          ///< nothing
+    using design_type                   = spectra_design;                 ///< what it runs
+    static constexpr bool is_in_place   = false;                          ///< a bin is read after others are written
+    static constexpr bool rests_at_zero = true;
+
+    /// Nothing remembered.
+    struct state {};
+
+    /// A remap of `design`.
+    explicit constexpr spectra_remap(const design_type& design) noexcept
+    : m_design(design) {}
+
+    /// The design it runs.
+    constexpr const design_type& design() const noexcept {
+        return m_design;
+    }
+
+    /// A new design, from the next frame.
+    void set_design(const design_type& design) noexcept {
+        m_design = design;
+    }
+
+    /// Each channel of each frame remapped.
+    std::size_t run(state&, workspace&, catenae::span<const bin> in, catenae::span<bin> out) const noexcept {
+        constexpr std::size_t half   = Bins - 1;
+        const std::size_t     frames = in.size() / (Ch * Bins);
+        for (std::size_t f = 0; f < frames * Ch; ++f) {
+            const bin* from = in.data() + f * Bins;
+            bin*       to   = out.data() + f * Bins;
+            for (std::size_t k = 0; k <= half; ++k) {
+                const long src = std::lround(static_cast<double>(k) * m_design.remap);
+                to[k]          = src >= 0 && static_cast<std::size_t>(src) <= half ? from[src] : bin{S(0), S(0)};
             }
-            return spectra_design{std::clamp(spec.remap, 0.0, 16.0)};
+            to[0].im    = S(0); // DC is real
+            to[half].im = S(0); // and Nyquist
         }
-    };
+        return frames;
+    }
+
+  private:
+    design_type m_design;
+};
 
 
-    /// The remap over a spectrum of `Bins` bins a channel, `Ch` channels.
-    template <typename S, std::size_t Bins, std::size_t Ch>
-    class spectra_remap : public catenae::one_to_one_immediate {
-      public:
-        using bin                           = catenae::complex<S>;            ///< what the ports hold
-        using input_port                    = catenae::spectrum<S, Ch, Bins>; ///< the spectrum
-        using output_port                   = catenae::spectrum<S, Ch, Bins>; ///< remapped
-        using workspace                     = catenae::no_workspace;          ///< nothing
-        using design_type                   = spectra_design;                 ///< what it runs
-        static constexpr bool is_in_place   = false; ///< a bin is read after others are written
-        static constexpr bool rests_at_zero = true;
+/// tap.spectra~'s stage: the remap between an STFT of N and its inverse.
+template <typename S, std::size_t N = 1024, std::size_t Ch = 1>
+using spectra_stage = spectral_stage<S, N, spectra_remap, Ch>;
 
-        /// Nothing remembered.
-        struct state {};
+/// tap.spectra~ as a host holds it, of size N.
+template <typename S, std::size_t N = 1024, std::size_t Ch = 1>
+using spectra = host<spectra_stage<S, N, Ch>>;
 
-        /// A remap of `design`.
-        explicit constexpr spectra_remap(const design_type& design) noexcept
-        : m_design(design) {}
-
-        /// The design it runs.
-        constexpr const design_type& design() const noexcept {
-            return m_design;
-        }
-
-        /// A new design, from the next frame.
-        void set_design(const design_type& design) noexcept {
-            m_design = design;
-        }
-
-        /// Each channel of each frame remapped.
-        std::size_t run(state&, workspace&, catenae::span<const bin> in, catenae::span<bin> out) const noexcept {
-            constexpr std::size_t half   = Bins - 1;
-            const std::size_t     frames = in.size() / (Ch * Bins);
-            for (std::size_t f = 0; f < frames * Ch; ++f) {
-                const bin* from = in.data() + f * Bins;
-                bin*       to   = out.data() + f * Bins;
-                for (std::size_t k = 0; k <= half; ++k) {
-                    const long src = std::lround(static_cast<double>(k) * m_design.remap);
-                    to[k]          = src >= 0 && static_cast<std::size_t>(src) <= half ? from[src] : bin{S(0), S(0)};
-                }
-                to[0].im    = S(0); // DC is real
-                to[half].im = S(0); // and Nyquist
-            }
-            return frames;
-        }
-
-      private:
-        design_type m_design;
-    };
-
-
-    /// tap.spectra~'s stage: the remap between an STFT of N and its inverse.
-    template <typename S, std::size_t N = 1024, std::size_t Ch = 1>
-    using spectra_stage = spectral_stage<S, N, spectra_remap, Ch>;
-
-    /// tap.spectra~ as a host holds it, of size N.
-    template <typename S, std::size_t N = 1024, std::size_t Ch = 1>
-    using spectra = host<spectra_stage<S, N, Ch>>;
-
-} // namespace cattools
+CATTOOLS_END_NAMESPACE
 
 
 namespace catenae {

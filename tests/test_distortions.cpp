@@ -52,16 +52,17 @@ namespace {
     std::vector<typename Stage::sample_type> run_in_blocks(const typename Stage::spec_type&                spec,
                                                            const std::vector<typename Stage::sample_type>& x,
                                                            std::size_t                                     block) {
-        using T          = typename Stage::sample_type;
+        using sample     = typename Stage::sample_type;
         const auto stage = Stage::make(spec, k_rate);
         EXPECT_TRUE(stage.has_value());
         auto st = std::make_unique<typename Stage::state>();
         stage->reset(*st);
         catenae::no_workspace none{};
-        std::vector<T>        y(x.size());
+        std::vector<sample>   y(x.size());
         for (std::size_t at = 0; at < x.size(); at += block) {
             const std::size_t n = std::min(block, x.size() - at);
-            stage->run(*st, none, catenae::span<const T>(x.data() + at, n), catenae::span<T>(y.data() + at, n));
+            stage->run(*st, none, catenae::span<const sample>(x.data() + at, n),
+                       catenae::span<sample>(y.data() + at, n));
         }
         return y;
     }
@@ -156,25 +157,18 @@ namespace {
 
 
     template <typename K>
-    class DistortionTest : public ::testing::Test {};
+    class distortion_kinds : public ::testing::Test {};
 
-    using Kinds = ::testing::Types<overdrive_kind<float>, overdrive_kind<double>, fuzz_kind<float>, fuzz_kind<double>,
+    using kinds = ::testing::Types<overdrive_kind<float>, overdrive_kind<double>, fuzz_kind<float>, fuzz_kind<double>,
                                    svf_kind<float>, svf_kind<double>>;
-    /// Each case named for its object and its format.
-    struct kind_names {
-        template <typename K>
-        static std::string GetName(int) {
-            return std::string(K::name)
-                   + (std::is_same<typename K::stage::sample_type, float>::value ? "_float" : "_double");
-        }
-    };
 
-    TYPED_TEST_SUITE(DistortionTest, Kinds, kind_names);
+
+    TYPED_TEST_SUITE(distortion_kinds, kinds, ); // the empty name generator: Clang asks for the third argument
 
 } // namespace
 
 
-TYPED_TEST(DistortionTest, IsAStageWhoseConfigurationIsPlainNumbers) {
+TYPED_TEST(distortion_kinds, IsAStageWhoseConfigurationIsPlainNumbers) {
     using stage = typename TypeParam::stage;
     static_assert(catenae::is_stage<stage>::value, "a stage");
     static_assert(std::is_trivially_copyable<stage>::value, "a configuration is trivially copyable");
@@ -189,7 +183,7 @@ TYPED_TEST(DistortionTest, IsAStageWhoseConfigurationIsPlainNumbers) {
 }
 
 
-TYPED_TEST(DistortionTest, RefusesANumberNotFiniteAndARateNotAboveZero) {
+TYPED_TEST(distortion_kinds, RefusesANumberNotFiniteAndARateNotAboveZero) {
     using stage = typename TypeParam::stage;
     EXPECT_EQ(stage::make(TypeParam::not_finite(), k_rate).error(), catenae::status::invalid_argument);
     EXPECT_EQ(stage::make(TypeParam::at(1), 0.0).error(), catenae::status::out_of_range);
@@ -198,10 +192,10 @@ TYPED_TEST(DistortionTest, RefusesANumberNotFiniteAndARateNotAboveZero) {
 }
 
 
-TYPED_TEST(DistortionTest, AnyBlockingGivesTheSameSamples) {
+TYPED_TEST(distortion_kinds, AnyBlockingGivesTheSameSamples) {
     using stage  = typename TypeParam::stage;
-    using T      = typename stage::sample_type;
-    const auto x = sine<T>(220.0, 4000, 0.5);
+    using sample = typename stage::sample_type;
+    const auto x = sine<sample>(220.0, 4000, 0.5);
     const auto a = run_in_blocks<stage>(TypeParam::at(2, 5.0), x, 1);
     const auto b = run_in_blocks<stage>(TypeParam::at(2, 5.0), x, 64);
     const auto c = run_in_blocks<stage>(TypeParam::at(2, 5.0), x, 4000);
@@ -210,21 +204,21 @@ TYPED_TEST(DistortionTest, AnyBlockingGivesTheSameSamples) {
 }
 
 
-TYPED_TEST(DistortionTest, SilenceInIsSilenceOut) {
+TYPED_TEST(distortion_kinds, SilenceInIsSilenceOut) {
     // The shapers' biases are taken out again at their outputs, and the DC blockers take what a
     // rounding leaves: nothing comes out of nothing at any setting.
-    using stage = typename TypeParam::stage;
-    using T     = typename stage::sample_type;
+    using stage  = typename TypeParam::stage;
+    using sample = typename stage::sample_type;
     for (int i = 0; i < 3; ++i) {
-        const auto y = run_in_blocks<stage>(TypeParam::at(i), std::vector<T>(48000, T(0)), 64);
+        const auto y = run_in_blocks<stage>(TypeParam::at(i), std::vector<sample>(48000, sample(0)), 64);
         EXPECT_LT(rms_of_last(y, 4800), 1e-6) << "setting " << i;
     }
 }
 
 
-TYPED_TEST(DistortionTest, AChangeRampsItsNumbersOverTheSmoothingTime) {
+TYPED_TEST(distortion_kinds, AChangeRampsItsNumbersOverTheSmoothingTime) {
     using stage      = typename TypeParam::stage;
-    using T          = typename stage::sample_type;
+    using sample     = typename stage::sample_type;
     auto       s     = stage::make(TypeParam::at(0, 10.0), k_rate);
     const auto goal  = stage::make(TypeParam::at(2, 10.0), k_rate)->design();
     const auto start = s->design().numbers;
@@ -233,63 +227,63 @@ TYPED_TEST(DistortionTest, AChangeRampsItsNumbersOverTheSmoothingTime) {
     s->set_design(goal);
     const std::size_t frames = goal.ramp_frames;
     ASSERT_EQ(frames, 480u);
-    std::vector<T>        x(frames - 1, T(0));
-    std::vector<T>        y(frames - 1);
+    std::vector<sample>   x(frames - 1, sample(0));
+    std::vector<sample>   y(frames - 1);
     catenae::no_workspace none{};
-    s->run(*st, none, catenae::span<const T>(x), catenae::span<T>(y));
+    s->run(*st, none, catenae::span<const sample>(x), catenae::span<sample>(y));
     EXPECT_NE(st->ramp.current, goal.numbers); // a frame to go
     EXPECT_NE(st->ramp.current, start);
-    s->run(*st, none, catenae::span<const T>(x.data(), 1), catenae::span<T>(y.data(), 1));
+    s->run(*st, none, catenae::span<const sample>(x.data(), 1), catenae::span<sample>(y.data(), 1));
     EXPECT_EQ(st->ramp.current, goal.numbers); // there, exactly
 }
 
 
-TYPED_TEST(DistortionTest, EveryFactorRunsAndANewOneKeepsItFinite) {
+TYPED_TEST(distortion_kinds, EveryFactorRunsAndANewOneKeepsItFinite) {
     using stage  = typename TypeParam::stage;
-    using T      = typename stage::sample_type;
-    const auto x = sine<T>(330.0, 4000, 0.8);
+    using sample = typename stage::sample_type;
+    const auto x = sine<sample>(330.0, 4000, 0.8);
     for (const int factor : {1, 2, 4, 8}) {
         auto s  = stage::make(TypeParam::at(2, 5.0, 2), k_rate);
         auto st = std::make_unique<typename stage::state>();
         s->reset(*st);
         catenae::no_workspace none{};
-        std::vector<T>        y(2000);
-        s->run(*st, none, catenae::span<const T>(x.data(), 2000), catenae::span<T>(y));
+        std::vector<sample>   y(2000);
+        s->run(*st, none, catenae::span<const sample>(x.data(), 2000), catenae::span<sample>(y));
         s->set_design(stage::make(TypeParam::at(2, 5.0, factor), k_rate)->design());
-        s->run(*st, none, catenae::span<const T>(x.data() + 2000, 2000), catenae::span<T>(y));
-        EXPECT_TRUE(std::all_of(y.begin(), y.end(), [](T v) { return std::isfinite(v); })) << factor;
+        s->run(*st, none, catenae::span<const sample>(x.data() + 2000, 2000), catenae::span<sample>(y));
+        EXPECT_TRUE(std::all_of(y.begin(), y.end(), [](sample v) { return std::isfinite(v); })) << factor;
         EXPECT_GT(rms_of_last(y, 1000), 1e-3) << factor;
     }
 }
 
 
-TYPED_TEST(DistortionTest, TheHostsClearIsAFreshStart) {
-    using stage = typename TypeParam::stage;
-    using T     = typename stage::sample_type;
-    using host  = cattools::host<stage>;
-    auto a      = std::make_unique<host>();
-    auto b      = std::make_unique<host>();
+TYPED_TEST(distortion_kinds, TheHostsClearIsAFreshStart) {
+    using stage  = typename TypeParam::stage;
+    using sample = typename stage::sample_type;
+    using host   = cattools::host<stage>;
+    auto a       = std::make_unique<host>();
+    auto b       = std::make_unique<host>();
     ASSERT_TRUE(a->prepare(k_rate, TypeParam::at(2)).has_value());
     ASSERT_TRUE(b->prepare(k_rate, TypeParam::at(2)).has_value());
-    const auto     x = sine<T>(440.0, 2048, 0.5);
-    std::vector<T> ya(1024);
-    std::vector<T> yb(1024);
-    a->process(catenae::span<const T>(x.data(), 1024), catenae::span<T>(ya));
+    const auto          x = sine<sample>(440.0, 2048, 0.5);
+    std::vector<sample> ya(1024);
+    std::vector<sample> yb(1024);
+    a->process(catenae::span<const sample>(x.data(), 1024), catenae::span<sample>(ya));
     a->clear();
-    a->process(catenae::span<const T>(x.data() + 1024, 1024), catenae::span<T>(ya));
-    b->process(catenae::span<const T>(x.data() + 1024, 1024), catenae::span<T>(yb));
+    a->process(catenae::span<const sample>(x.data() + 1024, 1024), catenae::span<sample>(ya));
+    b->process(catenae::span<const sample>(x.data() + 1024, 1024), catenae::span<sample>(yb));
     EXPECT_EQ(ya, yb);
 }
 
 
-TYPED_TEST(DistortionTest, AControlThreadSetsWhileTheAudioThreadRuns) {
-    using stage = typename TypeParam::stage;
-    using T     = typename stage::sample_type;
-    using host  = cattools::host<stage>;
-    auto object = std::make_unique<host>();
+TYPED_TEST(distortion_kinds, AControlThreadSetsWhileTheAudioThreadRuns) {
+    using stage  = typename TypeParam::stage;
+    using sample = typename stage::sample_type;
+    using host   = cattools::host<stage>;
+    auto object  = std::make_unique<host>();
     ASSERT_TRUE(object->prepare(k_rate, TypeParam::at(0, 5.0)).has_value());
-    std::atomic<bool> done{false};
-    std::thread       control([&] {
+    std::atomic<bool>   done{false};
+    std::thread         control([&] {
         for (int i = 0; i < 400; ++i) {
             static_cast<void>(object->set(TypeParam::at(i % 3, 5.0, 1 << ((i / 100) % 3))));
             if (i % 50 == 0) {
@@ -298,37 +292,38 @@ TYPED_TEST(DistortionTest, AControlThreadSetsWhileTheAudioThreadRuns) {
         }
         done = true;
     });
-    const auto        x = sine<T>(110.0, 64, 0.5);
-    std::vector<T>    y(64);
-    bool              finite = true;
+    const auto          x = sine<sample>(110.0, 64, 0.5);
+    std::vector<sample> y(64);
+    bool                finite = true;
     while (!done) {
-        object->process(catenae::span<const T>(x), catenae::span<T>(y));
-        finite = finite && std::all_of(y.begin(), y.end(), [](T v) { return std::isfinite(v); });
+        object->process(catenae::span<const sample>(x), catenae::span<sample>(y));
+        finite = finite && std::all_of(y.begin(), y.end(), [](sample v) { return std::isfinite(v); });
     }
     control.join();
     EXPECT_TRUE(finite);
 }
 
 
-TYPED_TEST(DistortionTest, ItsChannelsAreIndependent) {
-    using T           = typename TypeParam::stage::sample_type;
-    using two         = typename TypeParam::template stage_of<2>;
-    auto           s  = two::make(TypeParam::at(1), k_rate);
-    auto           st = std::make_unique<typename two::state>();
-    const auto     l  = sine<T>(200.0, 1000, 0.5);
-    std::vector<T> x(2000);
+TYPED_TEST(distortion_kinds, ItsChannelsAreIndependent) {
+    using sample           = typename TypeParam::stage::sample_type;
+    using two              = typename TypeParam::template stage_of<2>;
+    auto                s  = two::make(TypeParam::at(1), k_rate);
+    auto                st = std::make_unique<typename two::state>();
+    const auto          l  = sine<sample>(200.0, 1000, 0.5);
+    std::vector<sample> x(2000);
     for (std::size_t n = 0; n < 1000; ++n) {
         x[2 * n] = l[n];
     }
-    std::vector<T>        y(2000);
+    std::vector<sample>   y(2000);
     catenae::no_workspace none{};
     s->reset(*st);
-    s->run(*st, none, catenae::span<const T>(x), catenae::span<T>(y));
+    s->run(*st, none, catenae::span<const sample>(x), catenae::span<sample>(y));
     // In `float` a shaper's bias and the value taken out for it are each rounded, so silence
     // leaves a step of an ulp or so for the DC blocker: the silent channel is a mono stage's
     // silence, not zero.
-    const auto mono  = run_in_blocks<typename TypeParam::stage>(TypeParam::at(1), l, 1000);
-    const auto quiet = run_in_blocks<typename TypeParam::stage>(TypeParam::at(1), std::vector<T>(1000, T(0)), 1000);
+    const auto mono = run_in_blocks<typename TypeParam::stage>(TypeParam::at(1), l, 1000);
+    const auto quiet =
+        run_in_blocks<typename TypeParam::stage>(TypeParam::at(1), std::vector<sample>(1000, sample(0)), 1000);
     for (std::size_t n = 0; n < 1000; ++n) {
         ASSERT_EQ(y[2 * n], mono[n]);
         ASSERT_EQ(y[2 * n + 1], quiet[n]);
@@ -336,14 +331,14 @@ TYPED_TEST(DistortionTest, ItsChannelsAreIndependent) {
 }
 
 
-TYPED_TEST(DistortionTest, MoreDriveIsMoreSaturated) {
+TYPED_TEST(distortion_kinds, MoreDriveIsMoreSaturated) {
     // A louder input comes out less than as much louder: the ratio of two levels' outputs, 16
     // apart, falls below 15.
     using stage      = typename TypeParam::stage;
-    using T          = typename stage::sample_type;
+    using sample     = typename stage::sample_type;
     const auto spec  = TypeParam::at(2);
-    const auto quiet = run_in_blocks<stage>(spec, sine<T>(500.0, 9600, 0.05), 64);
-    const auto loud  = run_in_blocks<stage>(spec, sine<T>(500.0, 9600, 0.8), 64);
+    const auto quiet = run_in_blocks<stage>(spec, sine<sample>(500.0, 9600, 0.05), 64);
+    const auto loud  = run_in_blocks<stage>(spec, sine<sample>(500.0, 9600, 0.8), 64);
     EXPECT_LT(rms_of_last(loud, 4800) / rms_of_last(quiet, 4800), 15.0);
 }
 
