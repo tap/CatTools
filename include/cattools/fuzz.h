@@ -19,11 +19,11 @@
 /// (`support/ramp.h`), and the three sections, which catenae's `ramped_biquad` ramps over the same
 /// time. TapTools ramps the seven controls and computes those every frame: a ramp's path differs
 /// here and its ends are the same. A change of factor clears the pedal, as there. In `double` every
-/// expression is TapTools' but the sections', which catenae runs in direct form I; in `float` they
-/// run in `float`. On the audio path a frame calls `tanh` twice at each step of the factor, and
-/// nothing else of the maths library. The curve is static: the real limiter's pole moving with
-/// its voltage is the paper's simplification, kept; hard `edge` settings alias, so raise the
-/// factor first.
+/// expression is TapTools' but the sections' coefficients, which catenae's cookbook computes by
+/// expressions of its own, a rounding apart; in `float` they run in `float`. On the audio path a frame calls `tanh`
+/// twice at each step of the factor, and nothing else of the maths library. The curve is static: the real limiter's
+/// pole moving with its voltage is the paper's simplification, kept; hard `edge` settings alias, so raise the factor
+/// first.
 ///
 /// | Contract   |                                                                                     |
 /// |------------|-------------------------------------------------------------------------------------|

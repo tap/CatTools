@@ -27,6 +27,10 @@ at compile time (an order, a mode).
 | tap.svf~, driven | `cattools/svf_driven.h` | a stage of its own, catenae's `butterworth` around it | the driven circuit: the drive, a tanh on each section's band node, self-oscillation from a resonance of 1/1.05, the clean circuit's modes, orders and parameters, 1, 2 or 4 times the rate | a cutoff at signal rate |
 | tap.overdrive~ | `cattools/overdrive.h` | a stage of its own, catenae's `butterworth` and `ramped_biquad` around it | the feedback soft-clipper: drive, body, asymmetry, preamp, output, 1, 2, 4 or 8 times the rate | |
 | tap.fuzz~ | `cattools/fuzz.h` | a stage of its own, catenae's `butterworth` and `ramped_biquad` around it | the two clipping stages: gain, edge, asymmetry, bass, treble, contrast, level, 1, 2, 4 or 8 times the rate by doublings | |
+| tap.nr~ | `cattools/nr.h` | `stft`, `istft` and `steady`, a stage of spectra between them | the spectral gate: threshold, slope, the FFT size (16 to 8,192, chosen by type) | sizes above 8,192 |
+| tap.spectra~ | `cattools/spectra.h` | `stft`, `istft` and `steady`, a stage of spectra between them | the remap of bins: remap, the FFT size (16 to 8,192) | sizes above 8,192 |
+| tap.vocoder~ | `cattools/vocoder.h` | a stage of its own over catenae's `biquad` | the 24-band channel vocoder: Q, response, gain, sibilance and its seed, mix | |
+| tap.convolve~ | | | | all of it: a partitioned convolution and an impulse response loaded at run time, which catenae does not have (its `fft_fir` is one partition, and a long state of the caller's storage is its trial's T5) |
 
 The TR-808's voices are not in catenae: each is a catenae stage written here (`tr808/voice_stage.h`),
 its circuit's blocks (`tr808/circuit.h`) each split into numbers made between calls and memory the
@@ -52,9 +56,14 @@ between two blocks. Its cutoff and its pitch move every frame, so a frame calls 
 The distortions are stages of their own as well: tap.overdrive~'s clipper in a loop with a
 low-pass, tap.fuzz~'s two clipping stages and tap.svf~'s driven circuit, each run faster than the
 rate between catenae's Butterworth low-passes, and the overdrive's and the fuzz's voicing sections
-catenae's `ramped_biquad` from its cookbook (`support/eq.h`), which runs in direct form I where
-TapTools runs the transposed second. Their numbers ramp as the ladders' do; tap.svf~'s driven
+catenae's `ramped_biquad` from its cookbook (`support/eq.h`), whose coefficients stand from
+TapTools' by a rounding. Their numbers ramp as the ladders' do; tap.svf~'s driven
 circuit sings on past its threshold, and its tail is then endless.
+tap.nr~ and tap.spectra~ are catenae's STFT and its inverse with a stage of spectra between them,
+in `steady`, and a frame's delay so their latency is TapTools', N frames (`spectral.h`); their
+size is a type's, and a Max object given its size as an argument picks the type with
+`with_fft_size`. tap.vocoder~ is a stage of its own over 48 of catenae's band-passes; it takes two
+signals, the modulator and the carrier.
 
 ## Build and test
 
@@ -96,9 +105,17 @@ beside it differ by up to the edge's height. Its pitch is the battery's to measu
 the note's. And the distortions: 36 scenarios of the overdrive (each factor, body -1, 0 and 0.6,
 44.1, 48 and 96 kHz, three changes on the way) and 36 of the fuzz (each factor, edge 0, 0.4 and
 0.8), the `double` objects within 1.3e-15 and 5.1e-15 of TapTools' kernels, where the voicing
-sections' two forms round apart, and the `float` ones within 7.5e-6 and 1.4e-4; and 270 of
+sections' coefficients round apart, and the `float` ones within 7.5e-6 and 1.4e-4; and 270 of
 tap.svf~'s driven circuit (ten modes, each order and factor), the `double` filter TapTools' bit for
-bit and the `float` one within 5.4e-6. `build/compare/cattools_compare` prints every scenario.
+bit and the `float` one within 5.4e-6. And the spectral objects: tap.nr~ and tap.spectra~ at
+256, 1,024 and 4,096 frames a segment, three changes on the way, the `double` objects within 4.5e-16
+of TapTools' (the transforms are catenae's, not DspTap's) and the `float` ones within 1.6e-7; and 12
+scenarios of tap.vocoder~ (44.1, 48 and 96 kHz, with and without sibilance, two mixes, its response,
+gain and seed changed on the way), the `double` object within 1.1e-14 and the `float` one within
+1.9e-5. A change of the vocoder's Q is printed and not gated: catenae's band-passes hold transposed
+direct form II's memory where TapTools' hold direct form I's, so what rings on after the bands are
+redesigned differs, by 4.7e-3 in that scenario, while the filters are the same.
+`build/compare/cattools_compare` prints every scenario.
 
 ## Using it
 
@@ -144,10 +161,13 @@ acid.process(out);                                  // none, only messages
 `samples/` holds what they sound like: a four-bar beat and each TR-808 voice alone, an acid line
 on the TB-303 voice clean and then warm and driven, and a saw chord swept through the ladder and
 the diode ladder, a plucked riff through the overdrive and the fuzz, their drive turned up, and
-the saw chord swept through tap.svf~'s driven circuit; in `float` at 48 kHz, each file scaled to
-a peak of -1 dBFS. `build/tools/cattools_render_tr808 samples`, `build/tools/cattools_render_acid
-samples` and `build/tools/cattools_render_drive samples` write them again
-(`tools/render_tr808.cpp`, `tools/render_acid.cpp`, `tools/render_drive.cpp`).
+the saw chord swept through tap.svf~'s driven circuit, a tune in hiss, dry and then through
+tap.nr~, the saw chord through tap.spectra~'s remap swept down and up, and the saw chord vocoded
+by a synthetic voice stepping through the vowels; in `float` at 48 kHz, each file scaled to a peak
+of -1 dBFS. `build/tools/cattools_render_tr808 samples`, `build/tools/cattools_render_acid
+samples`, `build/tools/cattools_render_drive samples` and `build/tools/cattools_render_spectral
+samples` write them again (`tools/render_tr808.cpp`, `tools/render_acid.cpp`,
+`tools/render_drive.cpp`, `tools/render_spectral.cpp`).
 
 Or the stage alone, in a chain: `*cattools::tr808::kick<float>::make({}, 48000.0) | catenae::gain<float, 1>{0.5f, 64}`.
 

@@ -18,10 +18,10 @@
 /// (`support/ramp.h`), and the two sections, which catenae's `ramped_biquad` ramps over the same
 /// time (`support/eq.h`). TapTools ramps the five controls and computes those every frame: a ramp's
 /// path differs here and its ends are the same. A change of factor clears the low-passes and keeps
-/// the rest, as there. In `double` every expression is TapTools' but the sections', which catenae
-/// runs in direct form I where TapTools runs transposed direct form II; in `float` they run in
-/// `float`. On the audio path a frame calls `sqrt` once at each step of the factor, and nothing
-/// else of the maths library.
+/// the rest, as there. In `double` every expression is TapTools' but the sections' coefficients,
+/// which catenae's cookbook computes by expressions of its own, a rounding apart (both run the
+/// section in transposed direct form II); in `float` they run in `float`. On the audio path a frame calls `sqrt` once
+/// at each step of the factor, and nothing else of the maths library.
 ///
 /// | Contract   |                                                                                     |
 /// |------------|-------------------------------------------------------------------------------------|

@@ -49,7 +49,8 @@ namespace cattools {
         using value_type  = typename Stage::sample_type; ///< a sample
         using status      = catenae::status;             ///< why a spec was refused
 
-        static constexpr std::size_t channels = Stage::input_port::channels; ///< interleaved
+        static constexpr std::size_t channels     = Stage::input_port::channels;  ///< interleaved, in
+        static constexpr std::size_t out_channels = Stage::output_port::channels; ///< interleaved, out
 
         /// Not prepared: `process()` writes silence until `prepare()`.
         host() noexcept = default;
@@ -109,16 +110,16 @@ namespace cattools {
             post();
         }
 
-        /// `in` into `out`, `channels` interleaved samples a frame; the frames written. Silence
-        /// before `prepare()`. On the audio thread.
+        /// `in` into `out`, `channels` interleaved samples a frame in and `out_channels` out; the
+        /// frames written. Silence before `prepare()`. On the audio thread.
         std::size_t process(catenae::span<const value_type> in, catenae::span<value_type> out) noexcept {
-            const std::size_t frames = std::min(in.size(), out.size()) / channels;
+            const std::size_t frames = std::min(in.size() / channels, out.size() / out_channels);
             if (!m_engine) {
-                std::fill(out.data(), out.data() + frames * channels, value_type(0));
+                std::fill(out.data(), out.data() + frames * out_channels, value_type(0));
                 return frames;
             }
             m_box.take([this](const host_setting<design_type>& s) { m_engine->apply(s); });
-            return m_engine->run(in.first(frames * channels), out.first(frames * channels));
+            return m_engine->run(in.first(frames * channels), out.first(frames * out_channels));
         }
 
       private:

@@ -23,6 +23,10 @@ under TapTools' license, which follows. CatTools itself has no license yet.
 | `include/cattools/overdrive.h` | `overdrive.h` | `a2b2260` | the feedback clipper: its loop solved without a delay, the shaper and its bias, the clean path, the drive's and the body's laws and the voicing constants, the high-pass, the DC blocker, the two sections' frequencies, Qs and gains, the output's trim |
 | `include/cattools/fuzz.h` | `fuzz.h` | `a2b2260` | the two clipping stages: their curves, knees, bias and offset, the coupling filters' corners, the gain's and the edge's laws, the three sections' frequencies, Qs and gains, the DC blocker |
 | `include/cattools/support/eq.h` | `overdrive.h`, `fuzz.h` | `a2b2260` | a shelf's Q of the square root of one half |
+| `include/cattools/spectral.h` | `stft.h` | `a2b2260` | the scaffold's geometry: the periodic Hann window, a hop of a quarter, a latency of N |
+| `include/cattools/nr.h` | `nr.h` | `a2b2260` | the gate: the magnitude scaled by 2/N, the threshold and the soft knee's power, the ranges |
+| `include/cattools/spectra.h` | `spectra.h` | `a2b2260` | the remap: the bin read, rounded half away, what is past Nyquist silent, DC and Nyquist real, the range |
+| `include/cattools/vocoder.h` | `vocoder.h` | `a2b2260` | the bank: 24 bands from 50 Hz to 12 kHz, held to 0.45 of the rate, the followers, the sibilance noise and its bands, the equal-power mix, the defaults and ranges |
 
 TapTools' license:
 

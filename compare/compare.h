@@ -60,6 +60,9 @@ namespace cattools_compare {
     /// The overdrive's, the fuzz's and the svf's driven circuit's scenarios; the count failing.
     int compare_distortions();
 
+    /// tap.nr~'s, tap.spectra~'s and tap.vocoder~'s scenarios; the count failing.
+    int compare_spectral();
+
 } // namespace cattools_compare
 
 #endif // CATTOOLS_COMPARE_COMPARE_H

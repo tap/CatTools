@@ -4,9 +4,9 @@
 /// TapTools' distortions voice their output with RBJ cookbook sections (Bristow-Johnson, "Cookbook
 /// formulae for audio EQ biquad filter coefficients"), redesigned every frame a control moves.
 /// Here each is catenae's `ramped_biquad` of one section, made by catenae's cookbook, which ramps
-/// its coefficients to a new design over the design's frames. catenae runs the section in direct
-/// form I where TapTools runs transposed direct form II: the same filter, its last bits rounded
-/// apart.
+/// its coefficients to a new design over the design's frames. Both run the section in transposed
+/// direct form II; catenae's cookbook computes the coefficients by expressions of its own, so they
+/// stand from TapTools' by a rounding.
 //
 // Copyright 2026 Timothy Place
 
@@ -42,6 +42,32 @@ namespace cattools {
 
         /// `design`.
         explicit eq_setting(const design_type& design) noexcept
+        : m_design(design) {}
+
+        /// The section's design.
+        const design_type& get() const noexcept {
+            return m_design;
+        }
+
+      private:
+        design_type m_design;
+    };
+
+
+    /// A plain section's design that a design can hold by value: flat, a peaking section of 0 dB,
+    /// where it is made with none. Plain, trivially copyable numbers.
+    template <typename S>
+    class section_setting {
+      public:
+        using design_type = catenae::biquad_design<S, 1>; ///< what it holds
+
+        /// Flat. Designs a filter: outside the audio path.
+        section_setting() noexcept
+        : m_design{*design_type::make(
+              catenae::biquad_spec{catenae::biquad_response::peaking, 0.1, 0.7071067811865476, 0.0})} {}
+
+        /// `design`.
+        explicit section_setting(const design_type& design) noexcept
         : m_design(design) {}
 
         /// The section's design.

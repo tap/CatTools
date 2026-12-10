@@ -21,7 +21,7 @@ to the audio thread through a catenae `mailbox`, and `process()` on one audio th
   `tan`, `pow` and `exp` per sample; catenae's trial (`submodules/catenae/trial/README.md`, T8)
   shows what that costs in `float`. Coefficients are made between calls, in the stage's type.
 - **Compared with TapTools.** Each object runs beside the kernel it replaces in `compare/`
-  (`svf.cpp`, `tr808.cpp`, `ladders.cpp`, `tb303.cpp`, `distortions.cpp`, run by
+  (`svf.cpp`, `tr808.cpp`, `ladders.cpp`, `tb303.cpp`, `distortions.cpp`, `spectral.cpp`, run by
   `compare_with_taptools.cpp`); a `double` object's distance is gated, a `float` one's printed.
   Where it differs on purpose (a ramp's law, a range catenae holds), the header says so.
 - **Not yet decided in catenae, so not worked around here:** a control input at signal rate
@@ -33,8 +33,9 @@ to the audio thread through a catenae `mailbox`, and `process()` on one audio th
 - **Bit for bit in `double`.** Where an object ports a kernel of its own (the 808 voices, the
   ladders, the TB-303, the driven svf), its `double` expressions are TapTools', in their order,
   and the comparison finds no distance; the overdrive and the fuzz stand within 1e-14, where
-  catenae's sections run in direct form I and TapTools' in the transposed second. A `float` path
-  may differ where `float` needs it (the TB-303's slide and warm VCA), and says so.
+  catenae's cookbook rounds the sections' coefficients apart from TapTools', and the spectral objects within
+  1e-14, their transforms catenae's. A `float` path may differ where `float` needs it (the
+  TB-303's slide and warm VCA), and says so.
 - A measured number is quoted with the command that reproduces it.
 - C++17, no exceptions, no RTTI, no heap; warnings are errors (`cattools_strict`). The banner is
   `// Copyright 2026 Timothy Place`; no license is chosen, so no SPDX line and no license file.
