@@ -16,7 +16,9 @@ FetchContent_MakeAvailable(googletest)
 include(GoogleTest)
 file(GLOB _cattools_tests CONFIGURE_DEPENDS "${CMAKE_CURRENT_SOURCE_DIR}/test_*.cpp")
 add_executable(cattools_tests ${_cattools_tests} support/flush_to_zero.cpp)
-target_include_directories(cattools_tests PRIVATE "${CMAKE_CURRENT_SOURCE_DIR}")
+# catenae's generic harness, which every stage runs (`test_stage_contract.cpp`).
+target_include_directories(cattools_tests PRIVATE "${CMAKE_CURRENT_SOURCE_DIR}"
+                                                  "${PROJECT_SOURCE_DIR}/submodules/catenae/tests/support")
 # catenae's numbers are pinned with contraction off; CatTools' are measured the same way.
 target_link_libraries(cattools_tests PRIVATE cattools::cattools catenae::trap_handler catenae_contraction
                                              cattools_strict GTest::gtest_main)

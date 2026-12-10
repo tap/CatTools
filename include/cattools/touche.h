@@ -149,15 +149,15 @@ namespace cattools {
         static constexpr std::size_t in_width = Signal ? Ch + 1 : Ch;
 
       public:
-        using input_port                               = catenae::port<S, in_width>; ///< the audio, then the position
-        using output_port                              = catenae::port<S, Ch>;       ///< the audio, scaled by the key
-        using workspace                                = catenae::no_workspace;      ///< nothing
-        using sample_type                              = S;                          ///< its type
-        using design_type                              = touche_design<S>;           ///< what it runs
-        using spec_type                                = touche_spec;                ///< what a design is made from
-        static constexpr bool        is_in_place       = !Signal;
-        static constexpr bool        has_exact_latency = true;
-        static constexpr std::size_t exact_latency     = 0; ///< none
+        using input_port                            = catenae::port<S, in_width>; ///< the audio, then the position
+        using output_port                           = catenae::port<S, Ch>;       ///< the audio, scaled by the key
+        using workspace                             = catenae::no_workspace;      ///< nothing
+        using sample_type                           = S;                          ///< its type
+        using design_type                           = touche_design<S>;           ///< what it runs
+        using spec_type                             = touche_spec;                ///< what a design is made from
+        static constexpr bool           is_in_place = !Signal;
+        static constexpr bool           has_exact_latency = true;
+        static constexpr catenae::ratio exact_latency{0, 1}; ///< none
 
         /// The stage's memory: the position it stands at.
         struct state {

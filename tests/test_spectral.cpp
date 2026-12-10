@@ -62,13 +62,27 @@ namespace {
     }
 
 
+    /// The stage of `spec`: a stage that views its design views `storage`.
+    template <typename Stage>
+    catenae::expected<Stage, catenae::status> made(const typename Stage::spec_type& spec,
+                                                   typename Stage::design_type&     storage) {
+        if constexpr (catenae::holds_view<Stage>::value) {
+            return Stage::make(spec, k_rate, storage);
+        }
+        else {
+            return Stage::make(spec, k_rate);
+        }
+    }
+
+
     /// `x` (In samples a frame) through a stage of `spec`, from rest, in blocks of `block` frames.
     template <typename Stage, std::size_t In = 1>
     std::vector<typename Stage::sample_type> run_in_blocks(const typename Stage::spec_type&                spec,
                                                            const std::vector<typename Stage::sample_type>& x,
                                                            std::size_t                                     block) {
-        using T          = typename Stage::sample_type;
-        const auto stage = Stage::make(spec, k_rate);
+        using T           = typename Stage::sample_type;
+        auto       design = std::make_unique<typename Stage::design_type>(); // what a viewing stage views
+        const auto stage  = made<Stage>(spec, *design);
         EXPECT_TRUE(stage.has_value());
         auto st = std::make_unique<typename Stage::state>();
         stage->reset(*st);
@@ -238,13 +252,17 @@ TYPED_TEST(VocoderTest, IsAStageOfTwoSignalsInAndOneOut) {
     static_assert(stage::input_port::channels == 2 && stage::output_port::channels == 1, "modulator, carrier");
     static_assert(std::is_trivially_copyable<stage>::value, "a configuration is trivially copyable");
     static_assert(std::is_aggregate<typename stage::state>::value, "a state is an aggregate");
-    const auto s = stage::make({}, k_rate);
+    static_assert(catenae::holds_view<stage>::value, "its bands are past a configuration's size: it views them");
+    static_assert(sizeof(stage) <= catenae::max_configuration_bytes, "within a configuration's size");
+    typename stage::design_type design{};
+    const auto                  s = stage::make({}, k_rate, design);
     ASSERT_TRUE(s.has_value());
+    EXPECT_EQ(&s->design(), &design);
     EXPECT_GT(s->tail_frames(), s->practical_tail_frames());
     EXPECT_LT(s->tail_frames(), static_cast<std::size_t>(10 * k_rate));
-    EXPECT_EQ(stage::make({std::numeric_limits<double>::quiet_NaN()}, k_rate).error(),
+    EXPECT_EQ(stage::make({std::numeric_limits<double>::quiet_NaN()}, k_rate, design).error(),
               catenae::status::invalid_argument);
-    EXPECT_EQ(stage::make({}, 0.0).error(), catenae::status::out_of_range);
+    EXPECT_EQ(stage::make({}, 0.0, design).error(), catenae::status::out_of_range);
 }
 
 

@@ -141,10 +141,7 @@ namespace cattools {
 
         /// A fuzz of `design`.
         explicit fuzz_stage(const design_type& design) noexcept
-        : m_design(design)
-        , m_low(design.low.get().filter, design.low.get().ramp_frames)
-        , m_mid(design.mid.get().filter, design.mid.get().ramp_frames)
-        , m_high(design.high.get().filter, design.high.get().ramp_frames) {}
+        : m_design(design) {}
 
         /// The fuzz of `spec` at `rate`, or the designer's status. Outside the audio path.
         static catenae::expected<fuzz_stage, catenae::status> make(const fuzz_spec& spec, double rate) noexcept {
@@ -164,9 +161,6 @@ namespace cattools {
         /// differs.
         void set_design(const design_type& design) noexcept {
             m_design = design;
-            m_low.set_design(design.low.get());
-            m_mid.set_design(design.mid.get());
-            m_high.set_design(design.high.get());
         }
 
         /// At rest at the design.
@@ -175,17 +169,17 @@ namespace cattools {
             st.factor = m_design.oversampler.factor();
             st.ramp.snap(m_design.numbers);
             st.level.snap({m_design.numbers[design_type::level]});
-            m_low.reset(st.low);
-            m_mid.reset(st.mid);
-            m_high.reset(st.high);
+            section(m_design.low).reset(st.low);
+            section(m_design.mid).reset(st.mid);
+            section(m_design.high).reset(st.high);
         }
 
         /// The low-passes' and the sections' delay at low frequencies, in frames.
         catenae::stage_latency latency() const noexcept {
             catenae::stage_latency l{0.0f, 0.0f};
-            for (const section_type* s : {&m_low, &m_mid, &m_high}) {
-                l.nominal += s->latency().nominal;
-                l.deviation += s->latency().deviation;
+            for (const eq_setting<S>* e : {&m_design.low, &m_design.mid, &m_design.high}) {
+                l.nominal += section(*e).latency().nominal;
+                l.deviation += section(*e).latency().deviation;
             }
             // Each doubling's two low-passes, at its own rate.
             const auto one  = m_design.oversampler.filter().latency();
@@ -201,13 +195,14 @@ namespace cattools {
         /// The frames until the stages, the DC blocker, the low-passes and the sections have let go
         /// of their input.
         std::size_t tail_frames() const noexcept {
-            return frames_to(1e-15) + m_low.tail_frames() + m_mid.tail_frames() + m_high.tail_frames();
+            return frames_to(1e-15) + section(m_design.low).tail_frames() + section(m_design.mid).tail_frames()
+                   + section(m_design.high).tail_frames();
         }
 
         /// The same to a millionth.
         std::size_t practical_tail_frames() const noexcept {
-            return frames_to(1e-6) + m_low.practical_tail_frames() + m_mid.practical_tail_frames()
-                   + m_high.practical_tail_frames();
+            return frames_to(1e-6) + section(m_design.low).practical_tail_frames()
+                   + section(m_design.mid).practical_tail_frames() + section(m_design.high).practical_tail_frames();
         }
 
         /// None stated.
@@ -237,9 +232,9 @@ namespace cattools {
             }
             catenae::no_workspace  none{};
             const catenae::span<S> block = out.first(frames * Ch);
-            static_cast<void>(m_low.run(st.low, none, catenae::span<const S>(block), block));
-            static_cast<void>(m_mid.run(st.mid, none, catenae::span<const S>(block), block));
-            static_cast<void>(m_high.run(st.high, none, catenae::span<const S>(block), block));
+            static_cast<void>(section(m_design.low).run(st.low, none, catenae::span<const S>(block), block));
+            static_cast<void>(section(m_design.mid).run(st.mid, none, catenae::span<const S>(block), block));
+            static_cast<void>(section(m_design.high).run(st.high, none, catenae::span<const S>(block), block));
             // The level rides the same ramp as the numbers, ticked again over the block.
             coefficient_ramp<S, 1> level = st.level;
             level.follow({m_design.numbers[design_type::level]}, m_design.ramp_frames);
@@ -292,10 +287,13 @@ namespace cattools {
             return static_cast<std::size_t>(frames) + 1;
         }
 
-        design_type  m_design;
-        section_type m_low;
-        section_type m_mid;
-        section_type m_high;
+        // A tone section of `setting`: its configuration is its design, so it is made where it runs
+        // and the stage holds the design once.
+        static section_type section(const eq_setting<S>& setting) noexcept {
+            return section_type(setting.get().filter, setting.get().ramp_frames);
+        }
+
+        design_type m_design;
     };
 
 

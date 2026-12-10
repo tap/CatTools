@@ -439,12 +439,14 @@ namespace cattools {
         static constexpr std::size_t capacity = (MaxRate * 26 + 999) / 1000;
 
         /// One string's numbers.
+        /// The loop's length is `whole` + `delay` frames: in `double` `whole` is 0 and `delay` all
+        /// of it, read as TapTools reads it; in `float` `whole` is its integer part and `delay` its
+        /// fractional part, which `float` holds apart from a write position of a few thousand.
         struct string {
-            S           delay;      ///< the loop's length, frames
-            S           delay_frac; ///< its fractional part
-            std::size_t delay_int;  ///< its integer part
-            S           lp_a;       ///< the damping one-pole's coefficient
-            S           fb;         ///< the loop's gain
+            S             delay; ///< the loop's length past `whole`, frames
+            std::uint32_t whole; ///< its integer part in `float`; 0 in `double`
+            S             lp_a;  ///< the damping one-pole's coefficient
+            S             fb;    ///< the loop's gain
         };
 
         diffuseur_cabinet<S>        cabinet;   ///< the transducer and the balance
@@ -607,9 +609,9 @@ namespace cattools {
             else {
                 // The integer and fractional parts apart: `float` holds a write position of a few
                 // thousand to 5e-4 of a frame.
-                const long whole = static_cast<long>(s.write) - static_cast<long>(k.delay_int);
-                delayed          = k.delay_frac > S(0) ? hermite(s, whole - 1, S(1) - k.delay_frac, length)
-                                                       : hermite(s, whole, S(0), length);
+                const long whole = static_cast<long>(s.write) - static_cast<long>(k.whole);
+                delayed =
+                    k.delay > S(0) ? hermite(s, whole - 1, S(1) - k.delay, length) : hermite(s, whole, S(0), length);
             }
             s.lp += k.lp_a * (delayed - s.lp);
             const S dc      = S(0.9995) * (s.lp - s.x1) + S(0.999) * s.y1;
@@ -669,12 +671,17 @@ namespace cattools {
             const double want  = std::pow(10.0, -3.0 * delay / (std::max(t60, 0.01) * rate));
             const double fb    = std::min(want / std::max(lp_g * dc_g, 1e-3), 0.9995);
 
-            string& s    = d.string_of[i];
-            s.delay      = static_cast<S>(delay);
-            s.delay_int  = static_cast<std::size_t>(std::floor(delay));
-            s.delay_frac = static_cast<S>(delay - std::floor(delay));
-            s.lp_a       = static_cast<S>(lp_a);
-            s.fb         = static_cast<S>(fb);
+            string& s = d.string_of[i];
+            if constexpr (std::is_same<S, double>::value) {
+                s.delay = delay;
+                s.whole = 0;
+            }
+            else {
+                s.delay = static_cast<S>(delay - std::floor(delay));
+                s.whole = static_cast<std::uint32_t>(std::floor(delay));
+            }
+            s.lp_a = static_cast<S>(lp_a);
+            s.fb   = static_cast<S>(fb);
             // A trip's gain is at most the loop's gain: the low-pass and the blocker pass no more
             // than 1. The decay a frame is that over the loop's length.
             const double per_frame = std::pow(fb, 1.0 / delay);

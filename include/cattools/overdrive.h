@@ -138,9 +138,7 @@ namespace cattools {
 
         /// An overdrive of `design`.
         explicit overdrive_stage(const design_type& design) noexcept
-        : m_design(design)
-        , m_mid(design.mid.get().filter, design.mid.get().ramp_frames)
-        , m_shelf(design.shelf.get().filter, design.shelf.get().ramp_frames) {}
+        : m_design(design) {}
 
         /// The overdrive of `spec` at `rate`, or the designer's status. Outside the audio path.
         static catenae::expected<overdrive_stage, catenae::status> make(const overdrive_spec& spec,
@@ -161,8 +159,6 @@ namespace cattools {
         /// differs.
         void set_design(const design_type& design) noexcept {
             m_design = design;
-            m_mid.set_design(design.mid.get());
-            m_shelf.set_design(design.shelf.get());
         }
 
         /// At rest at the design.
@@ -171,15 +167,16 @@ namespace cattools {
             st.factor = m_design.oversampler.factor();
             st.ramp.snap(m_design.numbers);
             st.output.snap({m_design.numbers[design_type::post_gain]});
-            m_mid.reset(st.mid);
-            m_shelf.reset(st.shelf);
+            section(m_design.mid).reset(st.mid);
+            section(m_design.shelf).reset(st.shelf);
         }
 
         /// The low-passes' and the sections' delay at low frequencies, in frames.
         catenae::stage_latency latency() const noexcept {
-            catenae::stage_latency l{m_mid.latency().nominal + m_shelf.latency().nominal,
-                                     m_mid.latency().deviation + m_shelf.latency().deviation};
-            const int              f = m_design.oversampler.factor();
+            catenae::stage_latency l{
+                section(m_design.mid).latency().nominal + section(m_design.shelf).latency().nominal,
+                section(m_design.mid).latency().deviation + section(m_design.shelf).latency().deviation};
+            const int f = m_design.oversampler.factor();
             if (f > 1) {
                 const auto one = m_design.oversampler.filter().latency();
                 l.nominal += 2.0f * one.nominal / static_cast<float>(f);
@@ -191,12 +188,13 @@ namespace cattools {
         /// The frames until the high-pass, the DC blocker, the low-passes and the sections have
         /// let go of their input.
         std::size_t tail_frames() const noexcept {
-            return frames_to(1e-15) + m_mid.tail_frames() + m_shelf.tail_frames();
+            return frames_to(1e-15) + section(m_design.mid).tail_frames() + section(m_design.shelf).tail_frames();
         }
 
         /// The same to a millionth.
         std::size_t practical_tail_frames() const noexcept {
-            return frames_to(1e-6) + m_mid.practical_tail_frames() + m_shelf.practical_tail_frames();
+            return frames_to(1e-6) + section(m_design.mid).practical_tail_frames()
+                   + section(m_design.shelf).practical_tail_frames();
         }
 
         /// None stated.
@@ -233,8 +231,8 @@ namespace cattools {
             }
             catenae::no_workspace  none{};
             const catenae::span<S> block = out.first(frames * Ch);
-            static_cast<void>(m_mid.run(st.mid, none, catenae::span<const S>(block), block));
-            static_cast<void>(m_shelf.run(st.shelf, none, catenae::span<const S>(block), block));
+            static_cast<void>(section(m_design.mid).run(st.mid, none, catenae::span<const S>(block), block));
+            static_cast<void>(section(m_design.shelf).run(st.shelf, none, catenae::span<const S>(block), block));
             for (std::size_t n = 0; n < frames; ++n) {
                 st.output.tick();
                 for (std::size_t c = 0; c < Ch; ++c) {
@@ -276,9 +274,13 @@ namespace cattools {
             return static_cast<std::size_t>(frames) + 1;
         }
 
-        design_type  m_design;
-        section_type m_mid;
-        section_type m_shelf;
+        // A tone section of `setting`: its configuration is its design, so it is made where it runs
+        // and the stage holds the design once.
+        static section_type section(const eq_setting<S>& setting) noexcept {
+            return section_type(setting.get().filter, setting.get().ramp_frames);
+        }
+
+        design_type m_design;
     };
 
 

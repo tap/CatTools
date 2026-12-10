@@ -21,3 +21,16 @@ add_test(NAME tools.RenderSpectral COMMAND cattools_render_spectral "${CMAKE_CUR
 add_test(NAME tools.RenderEnvelopes COMMAND cattools_render_envelopes "${CMAKE_CURRENT_BINARY_DIR}")
 add_test(NAME tools.RenderAutowah COMMAND cattools_render_autowah "${CMAKE_CURRENT_BINARY_DIR}")
 add_test(NAME tools.RenderOndes COMMAND cattools_render_ondes "${CMAKE_CURRENT_BINARY_DIR}")
+
+# The oversamplers' low-passes are constants this generator writes from catenae's designer; the
+# check fails when the committed header is not what it writes now.
+add_executable(cattools_oversampling_tables oversampling_tables.cpp)
+target_link_libraries(cattools_oversampling_tables PRIVATE catenae::catenae catenae::trap_handler catenae_contraction
+                                                           cattools_strict)
+if(MSVC)
+    target_compile_definitions(cattools_oversampling_tables PRIVATE _CRT_SECURE_NO_WARNINGS)
+endif()
+add_test(NAME tools.OversamplingTablesAreTheGeneratorsOutput
+         COMMAND "${CMAKE_COMMAND}" -DGENERATOR=$<TARGET_FILE:cattools_oversampling_tables>
+                 "-DCOMMITTED=${PROJECT_SOURCE_DIR}/include/cattools/support/oversampling_tables.h"
+                 "-DWORK=${CMAKE_CURRENT_BINARY_DIR}" -P "${CMAKE_CURRENT_SOURCE_DIR}/check_tables.cmake")

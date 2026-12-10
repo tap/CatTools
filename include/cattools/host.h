@@ -28,6 +28,7 @@
 #include "catenae/expected.h"
 #include "catenae/mailbox.h"
 #include "catenae/span.h"
+#include "catenae/table_view.h"
 
 namespace cattools {
 
@@ -37,6 +38,37 @@ namespace cattools {
         Design        design;  ///< the stage's numbers
         std::uint32_t cleared; ///< clears asked for
     };
+
+
+    namespace detail {
+
+        /// What a host's stage runs, kept beside it where the stage views its design
+        /// (`catenae::holds_view`); nothing where it holds its own.
+        template <typename Design, bool Viewed>
+        struct kept_design {
+            explicit kept_design(const Design&) noexcept {}
+
+            /// The design to give the stage: `next` itself.
+            const Design& keep(const Design& next) noexcept {
+                return next;
+            }
+        };
+
+        template <typename Design>
+        struct kept_design<Design, true> {
+            explicit kept_design(const Design& first) noexcept
+            : design(first) {}
+
+            /// The design to give the stage: `next`, copied where the stage can view it.
+            const Design& keep(const Design& next) noexcept {
+                design = next;
+                return design;
+            }
+
+            Design design; ///< what the stage views
+        };
+
+    } // namespace detail
 
 
     /// One of CatTools' stages as a host holds it.
@@ -126,18 +158,19 @@ namespace cattools {
         /// The audio thread's side: the stage, its memory and the clears it has seen.
         struct engine {
             explicit engine(const design_type& design) noexcept
-            : stage(design) {
+            : kept(design)
+            , stage(kept.keep(design)) {
                 stage.reset(st);
             }
 
             void apply(const host_setting<design_type>& s) noexcept {
                 if (s.cleared != cleared) {
                     cleared = s.cleared;
-                    stage.set_design(s.design);
+                    stage.set_design(kept.keep(s.design));
                     stage.reset(st);
                     return;
                 }
-                stage.set_design(s.design);
+                stage.set_design(kept.keep(s.design));
             }
 
             std::size_t run(catenae::span<const value_type> in, catenae::span<value_type> out) noexcept {
@@ -145,9 +178,10 @@ namespace cattools {
                 return stage.run(st, none, in, out);
             }
 
-            Stage                 stage;
-            typename Stage::state st{};
-            std::uint32_t         cleared = 0;
+            detail::kept_design<design_type, catenae::holds_view<Stage>::value> kept;
+            Stage                                                               stage;
+            typename Stage::state                                               st{};
+            std::uint32_t                                                       cleared = 0;
         };
 
         void post() noexcept {

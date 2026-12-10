@@ -115,15 +115,17 @@ namespace {
     /// `x` (In samples a frame) through a stage of `Stage`, its spec `at(fraction)` every 64 frames.
     template <typename Stage, std::size_t In = 1, typename At>
     std::vector<float> swept(const std::vector<float>& x, At at) {
-        auto                  stage  = *Stage::make(at(0.0), k_rate);
-        auto                  st     = std::make_unique<typename Stage::state>();
+        // The design the stage runs, which a stage that views its design views.
+        auto  design = std::make_unique<typename Stage::design_type>(*Stage::design_type::make(at(0.0), k_rate));
+        Stage stage(*design);
+        auto  st                     = std::make_unique<typename Stage::state>();
         const std::size_t     frames = x.size() / In;
         std::vector<float>    out(frames);
         catenae::no_workspace none{};
         stage.reset(*st);
         for (std::size_t from = 0; from + 64 <= frames; from += 64) {
-            stage.set_design(
-                *Stage::design_type::make(at(static_cast<double>(from) / static_cast<double>(frames)), k_rate));
+            *design = *Stage::design_type::make(at(static_cast<double>(from) / static_cast<double>(frames)), k_rate);
+            stage.set_design(*design);
             static_cast<void>(stage.run(*st, none, catenae::span<const float>(x.data() + from * In, 64 * In),
                                         catenae::span<float>(out.data() + from, 64)));
         }

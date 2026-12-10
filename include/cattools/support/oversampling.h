@@ -20,6 +20,7 @@
 #include "catenae/biquad.h"
 #include "catenae/biquad_design.h"
 #include "catenae/span.h"
+#include "cattools/support/oversampling_tables.h"
 
 namespace cattools {
 
@@ -37,19 +38,16 @@ namespace cattools {
       public:
         using filter_type = catenae::butterworth<S, 1, 4>; ///< either low-pass
 
-        /// A factor of 2, TapTools' default. Designs a filter: outside the audio path.
-        oversampling() noexcept
+        /// A factor of 2, TapTools' default.
+        constexpr oversampling() noexcept
         : oversampling(make(2)) {}
 
         /// A factor of 1, 2 or 4, or 8 where `largest` is 8 (any other is the nearest below, 1 at
         /// least).
-        static oversampling make(int factor, int largest = 4) noexcept {
+        static constexpr oversampling make(int factor, int largest = 4) noexcept {
             const int top = largest >= 8 ? 8 : 4;
             const int f   = factor >= 8 && top == 8 ? 8 : factor >= 4 ? 4 : factor >= 2 ? 2 : 1;
-            // 0.45 of the original Nyquist at the higher rate; a factor of 1 holds the 2x design
-            // unused, so every factor holds a filter.
-            const auto design = catenae::butterworth_design<S, 4>::make(0.45 / static_cast<double>(f == 1 ? 2 : f));
-            return oversampling(f, filter_type(*design));
+            return oversampling(f);
         }
 
         /// The factor.
@@ -57,9 +55,10 @@ namespace cattools {
             return m_factor;
         }
 
-        /// Either low-pass.
+        /// Either low-pass: order 4 at 0.45 of the original Nyquist at the higher rate, a constant
+        /// (`oversampling_tables.h`). A factor of 1 has the factor of 2's, which it does not run.
         const filter_type& filter() const noexcept {
-            return m_filter;
+            return m_factor == 8 ? k_by8 : m_factor == 4 ? k_by4 : k_by2;
         }
 
         /// One frame of `x` through `core` at the factor's rate: `core(S) -> S`, called `factor`
@@ -69,26 +68,34 @@ namespace cattools {
             if (m_factor == 1) {
                 return core(x);
             }
+            const filter_type&    f = filter();
             catenae::no_workspace none{};
             S                     y = S(0);
             for (int j = 0; j < m_factor; ++j) {
                 S       up = j == 0 ? x * static_cast<S>(m_factor) : S(0);
                 S       c  = S(0);
                 const S in = up;
-                static_cast<void>(m_filter.run(st.up, none, catenae::span<const S>(&in, 1), catenae::span<S>(&up, 1)));
+                static_cast<void>(f.run(st.up, none, catenae::span<const S>(&in, 1), catenae::span<S>(&up, 1)));
                 c = core(up);
-                static_cast<void>(m_filter.run(st.down, none, catenae::span<const S>(&c, 1), catenae::span<S>(&y, 1)));
+                static_cast<void>(f.run(st.down, none, catenae::span<const S>(&c, 1), catenae::span<S>(&y, 1)));
             }
             return y;
         }
 
       private:
-        oversampling(int factor, const filter_type& filter) noexcept
-        : m_factor(factor)
-        , m_filter(filter) {}
+        using tables = detail::oversampling_tables<S>;
 
-        int         m_factor;
-        filter_type m_filter;
+        static constexpr filter_type k_by2 =
+            filter_type(filter_type::design_type::from_table(tables::by2_rows, tables::by2_numbers));
+        static constexpr filter_type k_by4 =
+            filter_type(filter_type::design_type::from_table(tables::by4_rows, tables::by4_numbers));
+        static constexpr filter_type k_by8 =
+            filter_type(filter_type::design_type::from_table(tables::by8_rows, tables::by8_numbers));
+
+        constexpr explicit oversampling(int factor) noexcept
+        : m_factor(factor) {}
+
+        int m_factor;
     };
 
 
@@ -111,15 +118,14 @@ namespace cattools {
       public:
         using filter_type = catenae::butterworth<S, 1, 8>; ///< every low-pass
 
-        /// A factor of 4, TapTools' default. Designs a filter: outside the audio path.
-        cascade_oversampling() noexcept
+        /// A factor of 4, TapTools' default.
+        constexpr cascade_oversampling() noexcept
         : cascade_oversampling(make(4)) {}
 
         /// A factor of 1, 2, 4 or 8 (any other is the nearest below, 1 at least).
-        static cascade_oversampling make(int factor) noexcept {
-            const int  f      = factor >= 8 ? 8 : factor >= 4 ? 4 : factor >= 2 ? 2 : 1;
-            const auto design = catenae::butterworth_design<S, 8>::make(0.225);
-            return cascade_oversampling(f, filter_type(*design));
+        static constexpr cascade_oversampling make(int factor) noexcept {
+            const int f = factor >= 8 ? 8 : factor >= 4 ? 4 : factor >= 2 ? 2 : 1;
+            return cascade_oversampling(f);
         }
 
         /// The factor.
@@ -134,7 +140,7 @@ namespace cattools {
 
         /// Each low-pass.
         const filter_type& filter() const noexcept {
-            return m_filter;
+            return k_doubling;
         }
 
         /// One frame of `x` through `core` at the factor's rate: `core(S) -> S`, called `factor`
@@ -174,19 +180,20 @@ namespace cattools {
         }
 
       private:
-        cascade_oversampling(int factor, const filter_type& filter) noexcept
-        : m_factor(factor)
-        , m_filter(filter) {}
+        static constexpr filter_type k_doubling = filter_type(filter_type::design_type::from_table(
+            detail::oversampling_tables<S>::doubling_rows, detail::oversampling_tables<S>::doubling_numbers));
+
+        constexpr explicit cascade_oversampling(int factor) noexcept
+        : m_factor(factor) {}
 
         S tick(typename filter_type::state& st, S x) const noexcept {
             catenae::no_workspace none{};
             S                     y = S(0);
-            static_cast<void>(m_filter.run(st, none, catenae::span<const S>(&x, 1), catenae::span<S>(&y, 1)));
+            static_cast<void>(k_doubling.run(st, none, catenae::span<const S>(&x, 1), catenae::span<S>(&y, 1)));
             return y;
         }
 
-        int         m_factor;
-        filter_type m_filter;
+        int m_factor;
     };
 
 } // namespace cattools

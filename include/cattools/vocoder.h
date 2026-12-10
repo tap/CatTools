@@ -51,6 +51,7 @@
 #include "catenae/expected.h"
 #include "catenae/stage.h"
 #include "cattools/host.h"
+#include "cattools/support/design_view.h"
 #include "cattools/support/eq.h"
 
 namespace cattools {
@@ -133,22 +134,28 @@ namespace cattools {
             std::uint32_t                                seed;      ///< the seed it was started from
         };
 
-        /// A vocoder of `design`.
+        /// A vocoder of `design`, which the caller keeps: the stage views it.
         explicit vocoder_stage(const design_type& design) noexcept
         : m_design(design) {}
 
-        /// The vocoder of `spec` at `rate`, or the designer's status. Outside the audio path.
-        static catenae::expected<vocoder_stage, catenae::status> make(const vocoder_spec& spec, double rate) noexcept {
+        /// A temporary design: refused, the view would outlive it.
+        explicit vocoder_stage(const design_type&&) = delete;
+
+        /// The vocoder of `spec` at `rate`, its design written into `storage`, which the stage
+        /// views; or the designer's status. Outside the audio path.
+        static catenae::expected<vocoder_stage, catenae::status> make(const vocoder_spec& spec, double rate,
+                                                                      design_type& storage) noexcept {
             const auto design = design_type::make(spec, rate);
             if (!design) {
                 return catenae::unexpected<catenae::status>(design.error());
             }
-            return vocoder_stage(*design);
+            storage = *design;
+            return vocoder_stage(storage);
         }
 
         /// The design it runs.
         const design_type& design() const noexcept {
-            return m_design;
+            return m_design.get();
         }
 
         /// A new design from the next call: the bands jump to it; a new seed restarts the noise.
@@ -156,16 +163,19 @@ namespace cattools {
             m_design = design;
         }
 
+        /// A temporary design: refused.
+        void set_design(const design_type&&) = delete;
+
         /// At rest, the noise at its seed.
         void reset(state& st) const noexcept {
             st = state{};
             for (std::size_t i = 0; i < bands; ++i) {
-                const band_type band(m_design.band[i].get());
+                const band_type band(m_design.get().band[i].get());
                 catenae::stage_traits<band_type>::reset(band, st.modulator[i]);
                 catenae::stage_traits<band_type>::reset(band, st.carrier[i]);
             }
-            st.seed = m_design.seed;
-            st.rng  = m_design.seed;
+            st.seed = m_design.get().seed;
+            st.rng  = m_design.get().seed;
         }
 
         /// The band-passes' delay at low frequencies: none stated.
@@ -191,9 +201,9 @@ namespace cattools {
         /// The modulator's envelopes imposed on the carrier, over `in` into `out`.
         std::size_t run(state& st, workspace&, catenae::span<const S> in, catenae::span<S> out) const noexcept {
             const std::size_t frames = std::min(in.size() / 2, out.size());
-            if (st.seed != m_design.seed) {
-                st.seed = m_design.seed;
-                st.rng  = m_design.seed;
+            if (st.seed != m_design.get().seed) {
+                st.seed = m_design.get().seed;
+                st.rng  = m_design.get().seed;
             }
             catenae::no_workspace none{};
             std::array<S, piece>  mod{};
@@ -203,23 +213,23 @@ namespace cattools {
             std::array<S, piece>  m{};
             std::array<S, piece>  c{};
             std::array<S, piece>  sum{};
-            const bool            sib_on = m_design.sibilance > S(0);
-            const S               a      = m_design.env_coef;
+            const bool            sib_on = m_design.get().sibilance > S(0);
+            const S               a      = m_design.get().env_coef;
             for (std::size_t from = 0; from < frames; from += piece) {
                 const std::size_t n = std::min(piece, frames - from);
                 for (std::size_t j = 0; j < n; ++j) {
                     mod[j] = in[2 * (from + j)];
                     car[j] = in[2 * (from + j) + 1];
                     // The noise advances every frame whatever its level, so a level never moves it.
-                    sib[j] = m_design.sibilance * uniform(st.rng);
+                    sib[j] = m_design.get().sibilance * uniform(st.rng);
                     sum[j] = S(0);
                 }
                 for (std::size_t i = 0; i < bands; ++i) {
-                    const band_type band(m_design.band[i].get());
+                    const band_type band(m_design.get().band[i].get());
                     static_cast<void>(band.run(st.modulator[i], none, catenae::span<const S>(mod.data(), n),
                                                catenae::span<S>(m.data(), n)));
                     const S* carrier = car.data();
-                    if (sib_on && m_design.sibilant[i]) {
+                    if (sib_on && m_design.get().sibilant[i]) {
                         for (std::size_t j = 0; j < n; ++j) {
                             band_in[j] = car[j] + sib[j];
                         }
@@ -235,8 +245,9 @@ namespace cattools {
                     st.env[i] = env;
                 }
                 for (std::size_t j = 0; j < n; ++j) {
-                    const S y     = sum[j] * m_design.gain;
-                    out[from + j] = m_design.dry > S(0) ? m_design.dry * car[j] + m_design.wet * y : m_design.wet * y;
+                    const S y     = sum[j] * m_design.get().gain;
+                    out[from + j] = m_design.get().dry > S(0) ? m_design.get().dry * car[j] + m_design.get().wet * y
+                                                              : m_design.get().wet * y;
                 }
             }
             return frames;
@@ -250,11 +261,11 @@ namespace cattools {
         }
 
         std::size_t frames_to(double floor) const noexcept {
-            const double r = m_design.slowest;
+            const double r = m_design.get().slowest;
             return r > 0.0 && r < 1.0 ? static_cast<std::size_t>(std::ceil(std::log(floor) / std::log(r))) + 1 : 1;
         }
 
-        design_type m_design;
+        design_view<design_type> m_design;
     };
 
 
@@ -326,6 +337,9 @@ namespace catenae {
 
     template <typename S>
     struct is_stage<cattools::vocoder_stage<S>> : std::true_type {};
+
+    template <typename S>
+    struct holds_view<cattools::vocoder_stage<S>> : std::true_type {};
 
 } // namespace catenae
 

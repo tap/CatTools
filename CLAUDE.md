@@ -40,6 +40,14 @@ to the audio thread through a catenae `mailbox`, and `process()` on one audio th
   where catenae's cookbook rounds the sections' coefficients apart from TapTools', and the
   spectral objects within 1e-14, their transforms catenae's. A `float` path may differ where
   `float` needs it (the TB-303's slide and warm VCA, the envelope's analog decay), and says so.
+- **catenae's stage contract holds for every stage.** `tests/test_stage_contract.cpp` forms
+  `catenae::stage_traits` for each stage in `float` and `double` and runs catenae's generic
+  harness over it (`submodules/catenae/tests/support/catenae_test/harness.h`); a new stage joins
+  its list. A configuration is at most 512 bytes: a filter no setting changes is a constant
+  (`tools/oversampling_tables.cpp` writes the oversamplers', checked by
+  `tools.OversamplingTablesAreTheGeneratorsOutput`), and a design past the budget (the vocoder's
+  bands) is held by `design_view`, the caller keeping it, `make(spec, rate, storage)` writing it,
+  and `host` keeping the copy the stage views on the audio side.
 - A measured number is quoted with the command that reproduces it.
 - C++17, no exceptions, no RTTI, no heap; warnings are errors (`cattools_strict`). The banner is
   `// Copyright 2026 Timothy Place`; no license is chosen, so no SPDX line and no license file.
