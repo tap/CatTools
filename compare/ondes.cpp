@@ -11,7 +11,11 @@
 /// at the three rates, in nine voicings (the defaults, each other factor, the key before the
 /// triodes, the polarity turned, the power stage, a shallow depth with a slower detector, and the
 /// key a signal), the key, the drive and the level set before blocks 0, 40, 80 and 120 with the
-/// smoothing at 20 ms, ramping as TapTools' do. Each prints the
+/// smoothing at 20 ms, ramping as TapTools' do. tap.metallique~ and tap.palme~: noise at 0.8, 9,600
+/// frames at the three rates, in six voicings each (the defaults, half mixed, linear transducer, a
+/// high body, a long bright one and a slow one; the palme harmonic, dark, in tune, at its lowest and
+/// at its highest), the drive, asymmetry, saturation, mix and level set before blocks 0, 40, 80 and
+/// 120, the body retuned before block 80. Each prints the
 /// largest distance of the `double` object and of the `float` one from TapTools' `double` kernel,
 /// and fails a scenario whose `double` distance passes the bound.
 //
@@ -28,9 +32,11 @@
 #include <type_traits>
 #include <vector>
 
+#include <taptools/diffuseur.h>
 #include <taptools/ondes.h>
 #include <taptools/touche.h>
 
+#include "cattools/diffuseur.h"
 #include "cattools/touche.h"
 #include "cattools/triode.h"
 #include "compare.h"
@@ -356,11 +362,183 @@ namespace cattools_compare {
             return t.report();
         }
 
+
+        // ---- tap.metallique~ and tap.palme~ ------------------------------------------------
+
+        constexpr std::size_t k_cabinet_frames = 9600;
+
+        /// The cabinet's numbers at change `c`, over a voicing's `base`.
+        template <typename Spec>
+        Spec cabinet_at(Spec base, std::size_t c) {
+            constexpr std::array<double, 4> drive = {{1.0, 3.0, 0.5, 1.5}};
+            constexpr std::array<double, 4> asym  = {{0.0, 0.4, 0.15, 1.0}};
+            constexpr std::array<double, 4> sat   = {{0.0, 2.0, 0.5, 0.0}};
+            constexpr std::array<double, 4> mix   = {{0.0, 35.0, 100.0, 70.0}};
+            constexpr std::array<double, 4> level = {{1.0, 0.5, 2.0, 1.0}};
+            if (c == 0) {
+                return base;
+            }
+            base.drive      = drive[c];
+            base.asymmetry  = base.asymmetry == 0.0 ? 0.0 : asym[c];
+            base.saturation = base.saturation == 0.0 ? 0.0 : sat[c];
+            base.mix        = base.mix + mix[c] > 100.0 ? mix[c] : base.mix;
+            base.level      = level[c];
+            return base;
+        }
+
+        cattools::metallique_spec metallique_at(int variant, std::size_t c) {
+            cattools::metallique_spec s{};
+            switch (variant) {
+            case 1:
+                s.mix = 50.0;
+                break;
+            case 2:
+                s.asymmetry  = 0.0;
+                s.saturation = 0.0;
+                break;
+            case 3:
+                s.pitch = 2400.0;
+                break;
+            case 4:
+                s.tilt       = 0.0;
+                s.brightness = 1.0;
+                s.decay      = 20.0;
+                break;
+            case 5:
+                s.decay = 0.05;
+                s.tilt  = 3.0;
+                break;
+            default:
+                break;
+            }
+            s = cabinet_at(s, c);
+            if (c >= 2) {
+                s.pitch *= 1.5;
+            }
+            return s;
+        }
+
+        cattools::palme_spec palme_at(int variant, std::size_t c) {
+            cattools::palme_spec s{};
+            switch (variant) {
+            case 1:
+                s.tuning = cattools::palme_tuning::harmonic;
+                break;
+            case 2:
+                s.damping = 900.0;
+                break;
+            case 3:
+                s.detune = 0.0;
+                break;
+            case 4:
+                s.root = 25.0;
+                break;
+            case 5:
+                s.root  = 3500.0;
+                s.decay = 0.3;
+                break;
+            default:
+                break;
+            }
+            s = cabinet_at(s, c);
+            if (c >= 2) {
+                s.root *= 1.25;
+                s.decay *= 0.5;
+            }
+            return s;
+        }
+
+        template <typename Kernel>
+        void cabinet_set(Kernel& k, const cattools::diffuseur_cabinet_spec& s) {
+            k.set_drive(s.drive);
+            k.set_asymmetry(s.asymmetry);
+            k.set_saturation(s.saturation);
+            k.set_mix(s.mix);
+            k.set_level(s.level);
+        }
+
+        void body_set(tap::tools::diffuseur::metallique& k, const cattools::metallique_spec& s) {
+            cabinet_set(k, s);
+            k.set_pitch_hz(s.pitch);
+            k.set_decay(s.decay);
+            k.set_tilt(s.tilt);
+            k.set_brightness(s.brightness);
+        }
+
+        void body_set(tap::tools::diffuseur::palme& k, const cattools::palme_spec& s) {
+            cabinet_set(k, s);
+            k.set_root_hz(s.root);
+            k.set_tuning(s.tuning == cattools::palme_tuning::harmonic ? tap::tools::diffuseur::tuning_harmonic
+                                                                      : tap::tools::diffuseur::tuning_chromatic);
+            k.set_decay(s.decay);
+            k.set_damping(s.damping);
+            k.set_detune(s.detune);
+        }
+
+        /// A CatTools cabinet over `x`, its spec `spec_at(change)` before blocks 0, 40, 80 and 120.
+        template <typename Object, typename SpecAt>
+        std::vector<double> cabinet_output(double rate, const std::vector<double>& x, SpecAt spec_at) {
+            using S               = typename Object::value_type;
+            auto           object = std::make_unique<Object>();
+            std::vector<S> in(x.begin(), x.end());
+            std::vector<S> out(x.size());
+            for (std::size_t b = 0; b * k_block < out.size(); ++b) {
+                if (b % 40 == 0) {
+                    if (b == 0) {
+                        static_cast<void>(object->prepare(rate, spec_at(0)));
+                    }
+                    else {
+                        static_cast<void>(object->set(spec_at(b / 40)));
+                    }
+                }
+                object->process(catenae::span<const S>(in.data() + b * k_block, k_block),
+                                catenae::span<S>(out.data() + b * k_block, k_block));
+            }
+            return std::vector<double>(out.begin(), out.end());
+        }
+
+        template <typename Kernel, typename Double, typename Float, typename SpecAt>
+        void compare_cabinet(tally& t, SpecAt spec_at) {
+            for (const double rate : {44100.0, 48000.0, 96000.0}) {
+                std::vector<double> x = noise(k_cabinet_frames);
+                for (double& v : x) {
+                    v *= 0.8;
+                }
+                for (int variant = 0; variant < 6; ++variant) {
+                    const auto at     = [&](std::size_t c) { return spec_at(variant, c); };
+                    auto       kernel = std::make_unique<Kernel>();
+                    kernel->set_smooth_ms(20.0);
+                    body_set(*kernel, at(0));
+                    kernel->prepare(rate);
+                    std::vector<double> reference(k_cabinet_frames);
+                    for (std::size_t n = 0; n < k_cabinet_frames; ++n) {
+                        const std::size_t b = n / k_block;
+                        if (n % k_block == 0 && b % 40 == 0 && b > 0) {
+                            body_set(*kernel, at(b / 40));
+                        }
+                        reference[n] = kernel->process(x[n]);
+                    }
+                    const double d = largest_distance(cabinet_output<Double>(rate, x, at), reference);
+                    const double f = largest_distance(cabinet_output<Float>(rate, x, at), reference);
+                    t.add(rate, variant, d, f);
+                }
+            }
+        }
+
+        int compare_diffuseurs() {
+            tally m{"metallique"};
+            compare_cabinet<tap::tools::diffuseur::metallique, cattools::metallique<double>,
+                            cattools::metallique<float>>(m, metallique_at);
+            tally p{"palme"};
+            compare_cabinet<tap::tools::diffuseur::palme, cattools::palme<double>, cattools::palme<float>>(p, palme_at);
+            return m.report() + p.report();
+        }
+
     } // namespace
 
 
     int compare_ondes() {
-        return compare_touche() + compare_triode() + compare_voice();
+        return compare_touche() + compare_triode() + compare_voice() + compare_diffuseurs();
     }
 
 } // namespace cattools_compare

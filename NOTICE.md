@@ -33,6 +33,7 @@ under TapTools' license, which follows. CatTools itself has no license yet.
 | `include/cattools/touche.h` | `touche.h` | `a2b2260` | the intensity key: Quartier et al.'s Table II as TapTools carries it, the travel of 9.5 mm and 9.6 N, Fritsch and Carlson's interpolant with its end slopes, the table of 1,025 points over the measured band, the silence below it, the lookup |
 | `include/cattools/triode.h` | `ondes.h` | `a2b2260` | the triode stage: TASLP Table II's tube parameters and operating points, the enhanced Koren plate current and the grid current, the load line's bisection, the cathode's damped self-bias, the curve of 1,025 points over +-30 V, the small-signal gain's normalization, the coupling's and the plate's corners |
 | `include/cattools/ondes.h` | `ondes.h` | `a2b2260` | the voice: the heterodyne envelope's closed form and the detector, the ribbon's law, the nominal grid drives, the key's place, the polarity, the power stage, the DC blocker, the factors and their decimator's corner, the defaults |
+| `include/cattools/diffuseur.h` | `diffuseur.h`, `tape_loop.h`, `vca.h` | `a2b2260` | the diffuseurs: the transducer's squared term, saturator and DC blocker, the equal-power mix, the plate's eight Rayleigh ratios, weights, doublet split and scatter, the two-pole resonator's normalization and pole cap, the strings' loop length, Hermite read, damping and loop-gain compensation and cap, the twelve tunings and their scatter's hash, the sum's normalization, the ranges and the defaults |
 
 TapTools' license:
 

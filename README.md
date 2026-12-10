@@ -36,6 +36,8 @@ at compile time (an order, a mode).
 | tap.touche~ | `cattools/touche.h` | a stage of its own | the intensity key: Quartier et al.'s published curve, monotone cubic through its seven points, the travel or the force column, the position the design's and ramped or a signal | |
 | tap.triode~ | `cattools/triode.h` | a stage of its own | a triode stage on the published tube model: the 6F5, 6C5 and 2A3 at the demodulator's, preamplifier's and power amplifier's points, drive, the coupling's and the plate's corners | |
 | tap.ondes~ | `cattools/ondes.h` | a stage of its own, catenae's `butterworth` after it | the voice: the heterodyne envelope in closed form, the detector, the two triodes and the power stage, the key after or before them, depth, the detector's time, drive, polarity, level, 1, 2, 4 or 8 times the rate; the ribbon a signal, the key the design's or a signal | the waveform registers, which no source gives |
+| tap.metallique~ | `cattools/diffuseur.h` | a stage of its own | the gong diffuseur: the moving-iron transducer (drive, asymmetry, saturation), eight plate modes as doublets, pitch, decay, tilt, brightness, the equal-power mix, level | |
+| tap.palme~ | `cattools/diffuseur.h` | a stage of its own | the string diffuseur: the same transducer, twelve sympathetic strings chromatic or harmonic, root, decay, damping, detune, the mix, level; loops sized by the type for rates up to 192 kHz | |
 | tap.convolve~ | | | | all of it: a partitioned convolution and an impulse response loaded at run time, which catenae does not have (its `fft_fir` is one partition, and a long state of the caller's storage is its trial's T5) |
 
 The TR-808's voices are not in catenae: each is a catenae stage written here (`tr808/voice_stage.h`),
@@ -85,7 +87,10 @@ input.
 tap.triode~ is the published tube model at a published operating point, its nine curves solved
 once into static storage; tap.ondes~ is the instrument's voice before its diffuseur, over those
 triodes and the key, its ribbon the input's channel in semitones and its key the design's or a
-second channel.
+second channel. tap.metallique~ and tap.palme~ are its diffuseurs, the loudspeakers with a body,
+each its own stage after the voice: the palme's twelve loops are in its state, sized by its type
+for rates up to a template argument (192 kHz), and neither falls silent, as TapTools' do not, the
+flush below 1e-15 holding a resonator in a cycle far below the practical tail's floor.
 
 ## Build and test
 
@@ -160,7 +165,10 @@ moved) and 27 of tap.ondes~ (a ribbon gliding under a vibrato, each factor, the 
 triodes, the polarity turned, the power stage, a shallow depth, the key a signal, the key, the
 drive and the level ramping): each `double` object TapTools' bit for bit, the voice's decimator
 catenae's `butterworth` included, the `float` triode within 4.3e-6 and the `float` voice within
-7.1e-5.
+7.1e-5. And 18 each of tap.metallique~ and tap.palme~ (noise at 0.8 at the three rates in six
+voicings, the transducer, the mix and the level ramping and the body retuned on the way): each
+`double` object TapTools' bit for bit, the `float` métallique within 3.4e-5 and the `float` palme
+within 2.8e-4.
 `build/compare/cattools_compare` prints every scenario.
 
 ## Using it
@@ -211,13 +219,15 @@ the saw chord swept through tap.svf~'s driven circuit, a tune in hiss, dry and t
 tap.nr~, the saw chord through tap.spectra~'s remap swept down and up, and the saw chord vocoded
 by a synthetic voice stepping through the vowels, and a saw line whose gate drives tap.adsr~ and
 the envelope tap.vca~, through each circuit, and plucked notes through tap.autowah~'s factory
-voicings, its fixed filter swept by hand and its driven circuit; in `float` at 48 kHz, each file
-scaled to a peak of -1 dBFS. `build/tools/cattools_render_tr808 samples`,
+voicings, its fixed filter swept by hand and its driven circuit, and a melody on tap.ondes~, its
+ribbon gliding under a vibrato, alone and then through tap.metallique~ and tap.palme~; in `float`
+at 48 kHz, each file scaled to a peak of -1 dBFS. `build/tools/cattools_render_tr808 samples`,
 `build/tools/cattools_render_acid samples`, `build/tools/cattools_render_drive samples`,
-`build/tools/cattools_render_spectral samples`, `build/tools/cattools_render_envelopes samples` and
-`build/tools/cattools_render_autowah samples` write them again (`tools/render_tr808.cpp`,
-`tools/render_acid.cpp`, `tools/render_drive.cpp`, `tools/render_spectral.cpp`,
-`tools/render_envelopes.cpp`, `tools/render_autowah.cpp`).
+`build/tools/cattools_render_spectral samples`, `build/tools/cattools_render_envelopes samples`,
+`build/tools/cattools_render_autowah samples` and `build/tools/cattools_render_ondes samples`
+write them again (`tools/render_tr808.cpp`, `tools/render_acid.cpp`, `tools/render_drive.cpp`,
+`tools/render_spectral.cpp`, `tools/render_envelopes.cpp`, `tools/render_autowah.cpp`,
+`tools/render_ondes.cpp`).
 
 Or the stage alone, in a chain: `*cattools::tr808::kick<float>::make({}, 48000.0) | catenae::gain<float, 1>{0.5f, 64}`.
 

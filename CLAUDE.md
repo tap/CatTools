@@ -35,8 +35,8 @@ to the audio thread through a catenae `mailbox`, and `process()` on one audio th
   A side input (tap.autowah~'s key) is more channels of the input too, until catenae decides one.
 - **Bit for bit in `double`.** Where an object ports a kernel of its own (the 808 voices, the
   ladders, the TB-303, the driven svf, the envelope, the amplifier, the envelope filter, the
-  intensity key, the triode and the voice), its `double` expressions are TapTools', in their
-  order, and the comparison finds no distance; the overdrive and the fuzz stand within 1e-14,
+  intensity key, the triode, the voice and the diffuseurs), its `double` expressions are
+  TapTools', in their order, and the comparison finds no distance; the overdrive and the fuzz stand within 1e-14,
   where catenae's cookbook rounds the sections' coefficients apart from TapTools', and the
   spectral objects within 1e-14, their transforms catenae's. A `float` path may differ where
   `float` needs it (the TB-303's slide and warm VCA, the envelope's analog decay), and says so.

@@ -17,6 +17,7 @@
 
 #include <gtest/gtest.h>
 
+#include "cattools/diffuseur.h"
 #include "cattools/ondes.h"
 #include "cattools/touche.h"
 #include "cattools/triode.h"
@@ -88,6 +89,9 @@ namespace {
     template <typename T>
     class OndesTest : public ::testing::Test {};
 
+    template <typename T>
+    class DiffuseurTest : public ::testing::Test {};
+
     using Formats = ::testing::Types<float, double>;
     /// Each case named for its format.
     struct format_names {
@@ -100,6 +104,7 @@ namespace {
     TYPED_TEST_SUITE(ToucheTest, Formats, format_names);
     TYPED_TEST_SUITE(TriodeTest, Formats, format_names);
     TYPED_TEST_SUITE(OndesTest, Formats, format_names);
+    TYPED_TEST_SUITE(DiffuseurTest, Formats, format_names);
 
 } // namespace
 
@@ -478,6 +483,208 @@ TYPED_TEST(OndesTest, TheHostsClearIsAFreshStartAndAControlThreadSetsWhileAudioR
     bool                   finite = true;
     while (!done) {
         a->process(catenae::span<const TypeParam>(ribbon.data(), 64), catenae::span<TypeParam>(w));
+        finite = finite && std::all_of(w.begin(), w.end(), [](TypeParam v) { return std::isfinite(v); });
+    }
+    control.join();
+    EXPECT_TRUE(finite);
+}
+
+
+// ---- tap.metallique~ and tap.palme~ -------------------------------------------------------------
+
+TYPED_TEST(DiffuseurTest, MakeRefusesANumberNotFiniteAndARateNotAboveZeroOrPastThePalmesLargest) {
+    cattools::metallique_spec m{};
+    m.pitch = std::numeric_limits<double>::quiet_NaN();
+    EXPECT_EQ((cattools::metallique_stage<TypeParam, 1>::make(m, k_rate).error()), catenae::status::invalid_argument);
+    cattools::palme_spec p{};
+    p.mix = std::numeric_limits<double>::infinity();
+    EXPECT_EQ((cattools::palme_stage<TypeParam, 1>::make(p, k_rate).error()), catenae::status::invalid_argument);
+    EXPECT_EQ((cattools::metallique_stage<TypeParam, 1>::make({}, 0.0).error()), catenae::status::out_of_range);
+    EXPECT_EQ((cattools::palme_stage<TypeParam, 1>::make({}, -1.0).error()), catenae::status::out_of_range);
+    EXPECT_TRUE((cattools::palme_stage<TypeParam, 1, 48000>::make({}, 48000.0).has_value()));
+    EXPECT_EQ((cattools::palme_stage<TypeParam, 1, 48000>::make({}, 48001.0).error()), catenae::status::out_of_range);
+}
+
+
+TYPED_TEST(DiffuseurTest, AtMixZeroEachIsTheInputTimesTheLevelExactly) {
+    const auto                x = sine<TypeParam>(440.0, 4800, 0.7);
+    cattools::metallique_spec m{};
+    m.mix   = 0.0;
+    m.level = 0.5;
+    cattools::palme_spec p{};
+    p.mix         = 0.0;
+    p.level       = 0.5;
+    const auto ym = run_in_blocks<cattools::metallique_stage<TypeParam, 1>>(m, x);
+    const auto yp = run_in_blocks<cattools::palme_stage<TypeParam, 1>>(p, x);
+    for (std::size_t n = 0; n < x.size(); ++n) {
+        ASSERT_EQ(ym[n], x[n] * TypeParam(0.5)) << n;
+        ASSERT_EQ(yp[n], x[n] * TypeParam(0.5)) << n;
+    }
+}
+
+
+// The fundamental doublet alone at brightness 0: a struck plate rings at its pitch and not between
+// its modes.
+TYPED_TEST(DiffuseurTest, TheMetalliqueRingsAtItsPitch) {
+    cattools::metallique_spec m{};
+    m.pitch      = 300.0;
+    m.brightness = 0.0;
+    m.decay      = 1.0;
+    std::vector<TypeParam> x(24000, TypeParam(0));
+    x[0]         = TypeParam(1);
+    const auto y = run_in_blocks<cattools::metallique_stage<TypeParam, 1>>(m, x);
+    EXPECT_GT(magnitude(y, 300.0), 10.0 * magnitude(y, 410.0));
+    EXPECT_GT(magnitude(y, 300.0), 10.0 * magnitude(y, 519.0));
+}
+
+
+// A tone on a string's pitch drives it, and it rings on when the tone stops; the same tone a
+// quarter-tone off a chromatic string, between two, leaves far less.
+TYPED_TEST(DiffuseurTest, APalmeStringInTuneRingsOnAfterTheToneStops) {
+    cattools::palme_spec p{};
+    p.detune      = 0.0;
+    const auto at = [&](double hz) {
+        auto x = sine<TypeParam>(hz, 24000, 0.5);
+        x.resize(48000, TypeParam(0));
+        const auto y = run_in_blocks<cattools::palme_stage<TypeParam, 1>>(p, x);
+        return magnitude(y, hz, 28800);
+    };
+    const double tuned = at(220.0);
+    const double off   = at(220.0 * std::exp2(0.5 / 12.0));
+    EXPECT_GT(tuned, 1e-2);
+    EXPECT_GT(tuned, 5.0 * off);
+}
+
+
+// The tail is endless (the flush keeps a cycle far below audibility); the practical tail is the
+// one that holds: an impulse is below 1e-6 from it on.
+template <typename Stage>
+void quiet_after_practical_tail(const typename Stage::spec_type& spec) {
+    using T       = typename Stage::sample_type;
+    const auto s  = *Stage::make(spec, k_rate);
+    auto       st = std::make_unique<typename Stage::state>();
+    s.reset(*st);
+    catenae::no_workspace none{};
+    std::vector<T>        x(s.practical_tail_frames() + 48000, T(0));
+    x[0] = T(1);
+    std::vector<T> y(x.size());
+    for (std::size_t at = 0; at < x.size(); at += 64) {
+        const std::size_t n = std::min<std::size_t>(64, x.size() - at);
+        s.run(*st, none, catenae::span<const T>(x.data() + at, n), catenae::span<T>(y.data() + at, n));
+    }
+    EXPECT_EQ(Stage::tail_frames(), cattools::endless_tail);
+    EXPECT_GT(*std::max_element(y.begin(), y.end()), T(1e-4));
+    for (std::size_t n = s.practical_tail_frames(); n < y.size(); ++n) {
+        ASSERT_LT(std::abs(y[n]), T(1e-6)) << n;
+    }
+}
+
+
+TYPED_TEST(DiffuseurTest, AfterItsPracticalTailEachIsBelowItsFloor) {
+    cattools::metallique_spec m{};
+    m.decay = 0.3;
+    quiet_after_practical_tail<cattools::metallique_stage<TypeParam, 1>>(m);
+    m.tilt = 0.0;
+    quiet_after_practical_tail<cattools::metallique_stage<TypeParam, 1>>(m);
+    cattools::palme_spec p{};
+    p.decay = 0.3;
+    quiet_after_practical_tail<cattools::palme_stage<TypeParam, 1>>(p);
+    p.root   = 2000.0;
+    p.tuning = cattools::palme_tuning::harmonic;
+    quiet_after_practical_tail<cattools::palme_stage<TypeParam, 1>>(p);
+}
+
+
+// TapTools' flush below 1e-15 kicks a resonator at a zero crossing and holds it in a cycle with no
+// input: the tail is endless, and the cycle stays far below the practical floor.
+TYPED_TEST(DiffuseurTest, TheFlushHoldsTheMetalliqueInACycleFarBelowItsFloor) {
+    using stage = cattools::metallique_stage<TypeParam, 1>;
+    cattools::metallique_spec m{};
+    m.decay = 0.3;
+    std::vector<TypeParam> x(400000, TypeParam(0));
+    x[0]           = TypeParam(1);
+    const auto y   = run_in_blocks<stage>(m, x, 4096);
+    double     far = 0.0;
+    for (std::size_t n = 300000; n < y.size(); ++n) {
+        far = std::max(far, static_cast<double>(std::abs(y[n])));
+    }
+    EXPECT_GT(far, 0.0);
+    EXPECT_LT(far, 1e-12);
+}
+
+
+TYPED_TEST(DiffuseurTest, EachChannelIsItsOwnBody) {
+    std::vector<TypeParam> x(2 * 4800, TypeParam(0));
+    for (std::size_t n = 0; n < 4800; ++n) {
+        x[2 * n] = static_cast<TypeParam>(0.5 * std::sin(2.0 * k_pi * 220.0 * static_cast<double>(n) / k_rate));
+    }
+    const auto ym    = run_in_blocks<cattools::metallique_stage<TypeParam, 2>>({}, x);
+    const auto yp    = run_in_blocks<cattools::palme_stage<TypeParam, 2>>({}, x);
+    const auto one_m = run_in_blocks<cattools::metallique_stage<TypeParam, 1>>({}, sine<TypeParam>(220.0, 4800, 0.5));
+    const auto one_p = run_in_blocks<cattools::palme_stage<TypeParam, 1>>({}, sine<TypeParam>(220.0, 4800, 0.5));
+    for (std::size_t n = 0; n < 4800; ++n) {
+        ASSERT_EQ(ym[2 * n], one_m[n]) << n;
+        ASSERT_EQ(yp[2 * n], one_p[n]) << n;
+        ASSERT_EQ(ym[2 * n + 1], TypeParam(0)) << n;
+        ASSERT_EQ(yp[2 * n + 1], TypeParam(0)) << n;
+    }
+}
+
+
+TEST(DiffuseurFormats, FloatStandsNearDouble) {
+    const auto xd    = sine<double>(196.0, 9600, 0.8);
+    const auto xf    = sine<float>(196.0, 9600, 0.8);
+    const auto worst = [](const auto& d, const auto& f) {
+        double w = 0.0;
+        for (std::size_t n = 0; n < d.size(); ++n) {
+            w = std::max(w, std::abs(d[n] - static_cast<double>(f[n])));
+        }
+        return w;
+    };
+    EXPECT_LT(worst(run_in_blocks<cattools::metallique_stage<double, 1>>({}, xd),
+                    run_in_blocks<cattools::metallique_stage<float, 1>>({}, xf)),
+              1e-3);
+    EXPECT_LT(worst(run_in_blocks<cattools::palme_stage<double, 1>>({}, xd),
+                    run_in_blocks<cattools::palme_stage<float, 1>>({}, xf)),
+              1e-3);
+}
+
+
+TYPED_TEST(DiffuseurTest, TheHostsClearIsAFreshStartAndAControlThreadSetsWhileAudioRuns) {
+    using host = cattools::palme<TypeParam>;
+    auto a     = std::make_unique<host>();
+    auto b     = std::make_unique<host>();
+    ASSERT_TRUE(a->prepare(k_rate, {}).has_value());
+    ASSERT_TRUE(b->prepare(k_rate, {}).has_value());
+    const auto             x = sine<TypeParam>(220.0, 1024, 0.5);
+    std::vector<TypeParam> ya(1024);
+    std::vector<TypeParam> yb(1024);
+    a->process(x, ya);
+    a->clear();
+    a->process(x, ya);
+    b->process(x, yb);
+    EXPECT_EQ(ya, yb);
+
+    std::atomic<bool>      done{false};
+    std::thread            control([&] {
+        for (int i = 0; i < 200; ++i) {
+            cattools::palme_spec t{};
+            t.root       = 40.0 + 30.0 * (i % 13);
+            t.tuning     = i % 2 == 0 ? cattools::palme_tuning::harmonic : cattools::palme_tuning::chromatic;
+            t.drive      = (i % 5);
+            t.saturation = (i % 3);
+            t.mix        = 10.0 * (i % 11);
+            static_cast<void>(a->set(t));
+            if (i % 50 == 0) {
+                a->clear();
+            }
+        }
+        done = true;
+    });
+    std::vector<TypeParam> w(64);
+    bool                   finite = true;
+    while (!done) {
+        a->process(catenae::span<const TypeParam>(x.data(), 64), catenae::span<TypeParam>(w));
         finite = finite && std::all_of(w.begin(), w.end(), [](TypeParam v) { return std::isfinite(v); });
     }
     control.join();

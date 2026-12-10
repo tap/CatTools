@@ -1,9 +1,10 @@
 # Copyright 2026 Timothy Place
 #
 # The render tools: the TR-808 voices, the TB-303 voice and the ladders, the distortions, the
-# spectral objects, the envelope driving the amplifier, and the envelope filter, to WAV files,
-# `samples/`'s source. Run by CTest into the build tree, so they are built and run on every leg.
-foreach(_tool tr808 acid drive spectral envelopes autowah)
+# spectral objects, the envelope driving the amplifier, the envelope filter, and the Ondes Martenot
+# through its diffuseurs, to WAV files, `samples/`'s source. Run by CTest into the build tree, so
+# they are built and run on every leg.
+foreach(_tool tr808 acid drive spectral envelopes autowah ondes)
     add_executable(cattools_render_${_tool} render_${_tool}.cpp "${PROJECT_SOURCE_DIR}/tests/support/flush_to_zero.cpp")
     target_include_directories(cattools_render_${_tool} PRIVATE "${PROJECT_SOURCE_DIR}/tests")
     target_link_libraries(cattools_render_${_tool} PRIVATE cattools::cattools catenae::trap_handler catenae_contraction
@@ -19,3 +20,4 @@ add_test(NAME tools.RenderDrive COMMAND cattools_render_drive "${CMAKE_CURRENT_B
 add_test(NAME tools.RenderSpectral COMMAND cattools_render_spectral "${CMAKE_CURRENT_BINARY_DIR}")
 add_test(NAME tools.RenderEnvelopes COMMAND cattools_render_envelopes "${CMAKE_CURRENT_BINARY_DIR}")
 add_test(NAME tools.RenderAutowah COMMAND cattools_render_autowah "${CMAKE_CURRENT_BINARY_DIR}")
+add_test(NAME tools.RenderOndes COMMAND cattools_render_ondes "${CMAKE_CURRENT_BINARY_DIR}")
