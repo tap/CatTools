@@ -34,6 +34,8 @@ at compile time (an order, a mode).
 | tap.vca~ | `cattools/vca.h` | a stage of its own | the clean, warm and swing circuits, drive, bias, the warm stage's coupling; the gain a signal | the `gain` attribute, which is the host's: it gives the gain as that signal |
 | tap.autowah~ | `cattools/autowah.h` | a stage of its own | the envelope filter: sensitivity (off at -60 dB, a fixed filter), attack, decay, bias, a signed range, resonance, the low-pass and band-pass nodes, the full- and half-wave rectifiers, drive into the driven circuit at twice the rate, gain, mix; the key and the envelope as channels | presets and their morph (the four factory voicings are `autowah_factory`) |
 | tap.touche~ | `cattools/touche.h` | a stage of its own | the intensity key: Quartier et al.'s published curve, monotone cubic through its seven points, the travel or the force column, the position the design's and ramped or a signal | |
+| tap.triode~ | `cattools/triode.h` | a stage of its own | a triode stage on the published tube model: the 6F5, 6C5 and 2A3 at the demodulator's, preamplifier's and power amplifier's points, drive, the coupling's and the plate's corners | |
+| tap.ondes~ | `cattools/ondes.h` | a stage of its own, catenae's `butterworth` after it | the voice: the heterodyne envelope in closed form, the detector, the two triodes and the power stage, the key after or before them, depth, the detector's time, drive, polarity, level, 1, 2, 4 or 8 times the rate; the ribbon a signal, the key the design's or a signal | the waveform registers, which no source gives |
 | tap.convolve~ | | | | all of it: a partitioned convolution and an impulse response loaded at run time, which catenae does not have (its `fft_fir` is one partition, and a long state of the caller's storage is its trial's T5) |
 
 The TR-808's voices are not in catenae: each is a catenae stage written here (`tr808/voice_stage.h`),
@@ -80,6 +82,10 @@ tap.touche~, the Ondes Martenot's intensity key, is a stage of its own: the publ
 measurement's curve as a gain, its two tables made once in static storage and a design pointing
 at one; its position is the design's, ramped as TapTools ramps it, or one more channel of the
 input.
+tap.triode~ is the published tube model at a published operating point, its nine curves solved
+once into static storage; tap.ondes~ is the instrument's voice before its diffuseur, over those
+triodes and the key, its ribbon the input's channel in semitones and its key the design's or a
+second channel.
 
 ## Build and test
 
@@ -148,7 +154,13 @@ changed on the way): the `double` object TapTools' bit for bit, the output and t
 `float` one within 5.6e-6. And 9 of tap.touche~ (noise through the key at 44.1, 48 and 96 kHz, its
 position moved through the silent zone, the floor, the band and full press with the smoothing on,
 each column, and the position as a signal): the `double` object TapTools' bit for bit, the ramp
-included, and the `float` one within 5.6e-5, where the curve is steep at its floor.
+included, and the `float` one within 5.6e-5, where the curve is steep at its floor. And 30 of
+tap.triode~ (noise at full scale, each tube at each point, the drive from 0.5 to 20 V, the corners
+moved) and 27 of tap.ondes~ (a ribbon gliding under a vibrato, each factor, the key before the
+triodes, the polarity turned, the power stage, a shallow depth, the key a signal, the key, the
+drive and the level ramping): each `double` object TapTools' bit for bit, the voice's decimator
+catenae's `butterworth` included, the `float` triode within 4.3e-6 and the `float` voice within
+7.1e-5.
 `build/compare/cattools_compare` prints every scenario.
 
 ## Using it

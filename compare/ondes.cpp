@@ -4,11 +4,20 @@
 /// tap.touche~: noise scaled by the key, 9,600 frames in blocks of 64 at 44.1, 48 and 96 kHz, its
 /// position set before blocks 0, 30, 60, 90 and 120 (through the silent zone, the floor, the band
 /// and full press) with the smoothing at 20 ms, each column; and the position as a signal, a slow
-/// sine over the travel. The key's ramp is TapTools' law, so it is compared ramping. Each prints the
+/// sine over the travel. The key's ramp is TapTools' law, so it is compared ramping. tap.triode~:
+/// noise at full scale, 9,600 frames at the three rates, each tube at each operating point, the
+/// drive set to 0.5, 4, 20 and 1 V before blocks 0, 40, 80 and 120, and one set more with the
+/// corners moved. tap.ondes~: a ribbon gliding from 12 to 40 semitones under a vibrato, 9,600 frames
+/// at the three rates, in nine voicings (the defaults, each other factor, the key before the
+/// triodes, the polarity turned, the power stage, a shallow depth with a slower detector, and the
+/// key a signal), the key, the drive and the level set before blocks 0, 40, 80 and 120 with the
+/// smoothing at 20 ms, ramping as TapTools' do. Each prints the
 /// largest distance of the `double` object and of the `float` one from TapTools' `double` kernel,
 /// and fails a scenario whose `double` distance passes the bound.
 //
 // Copyright 2026 Timothy Place
+
+#include "cattools/ondes.h"
 
 #include <algorithm>
 #include <array>
@@ -16,11 +25,14 @@
 #include <cstddef>
 #include <cstdio>
 #include <memory>
+#include <type_traits>
 #include <vector>
 
+#include <taptools/ondes.h>
 #include <taptools/touche.h>
 
 #include "cattools/touche.h"
+#include "cattools/triode.h"
 #include "compare.h"
 
 namespace cattools_compare {
@@ -139,11 +151,216 @@ namespace cattools_compare {
             return t.report();
         }
 
+
+        // ---- tap.triode~ -------------------------------------------------------------------
+
+        constexpr std::size_t           k_tube_frames = 9600;
+        constexpr std::array<double, 4> k_drives      = {{0.5, 4.0, 20.0, 1.0}};
+
+        int compare_triode() {
+            tally t{"triode"};
+            for (const double rate : {44100.0, 48000.0, 96000.0}) {
+                std::vector<double> x = noise(k_tube_frames);
+                for (double& v : x) {
+                    v *= 2.0;
+                }
+                for (int variant = 0; variant < 10; ++variant) {
+                    const int  tube    = variant < 9 ? variant / 3 : 1;
+                    const int  point   = variant < 9 ? variant % 3 : 1;
+                    const bool corners = variant == 9;
+                    const auto spec_at = [&](std::size_t change) {
+                        cattools::triode_spec s{};
+                        s.tube  = static_cast<cattools::triode_tube>(tube);
+                        s.point = static_cast<cattools::triode_point>(point);
+                        s.drive = k_drives[change % k_drives.size()];
+                        if (corners) {
+                            s.highpass = 0.0;
+                            s.lowpass  = 3000.0;
+                        }
+                        return s;
+                    };
+
+                    namespace on = tap::tools::ondes;
+                    on::triode kernel;
+                    kernel.prepare(rate);
+                    kernel.set_tube(tube);
+                    kernel.set_operating_point(point == 0   ? on::k_op_demod
+                                               : point == 1 ? on::k_op_preamp
+                                                            : on::k_op_power);
+                    if (corners) {
+                        kernel.set_corners(0.0, 3000.0);
+                    }
+                    std::vector<double> reference(k_tube_frames);
+                    for (std::size_t n = 0; n < k_tube_frames; ++n) {
+                        const std::size_t b = n / k_block;
+                        if (n % k_block == 0 && b % 40 == 0) {
+                            kernel.set_drive(spec_at(b / 40).drive);
+                        }
+                        reference[n] = kernel.process(x[n]);
+                    }
+
+                    const auto run = [&](auto object) {
+                        using S = typename std::remove_reference_t<decltype(*object)>::value_type;
+                        std::vector<S> in(x.begin(), x.end());
+                        std::vector<S> out(k_tube_frames);
+                        for (std::size_t b = 0; b * k_block < k_tube_frames; ++b) {
+                            if (b % 40 == 0) {
+                                if (b == 0) {
+                                    static_cast<void>(object->prepare(rate, spec_at(0)));
+                                }
+                                else {
+                                    static_cast<void>(object->set(spec_at(b / 40)));
+                                }
+                            }
+                            object->process(catenae::span<const S>(in.data() + b * k_block, k_block),
+                                            catenae::span<S>(out.data() + b * k_block, k_block));
+                        }
+                        return std::vector<double>(out.begin(), out.end());
+                    };
+                    const double d = largest_distance(run(std::make_unique<cattools::triode<double>>()), reference);
+                    const double f = largest_distance(run(std::make_unique<cattools::triode<float>>()), reference);
+                    t.add(rate, variant, d, f);
+                }
+            }
+            return t.report();
+        }
+
+
+        // ---- tap.ondes~ --------------------------------------------------------------------
+
+        constexpr std::size_t k_voice_frames = 9600;
+
+        /// The voicing `variant` with its change `change` of four.
+        cattools::ondes_spec voice_at(int variant, std::size_t change) {
+            cattools::ondes_spec s{};
+            switch (variant) {
+            case 1:
+                s.oversample = 1;
+                break;
+            case 2:
+                s.oversample = 2;
+                break;
+            case 3:
+                s.oversample = 8;
+                break;
+            case 4:
+                s.key_place = cattools::ondes_key_place::before;
+                break;
+            case 5:
+                s.polarity = -1;
+                break;
+            case 6:
+                s.power = true;
+                break;
+            case 7:
+                s.depth  = 0.6;
+                s.detect = 1.0;
+                break;
+            default:
+                break;
+            }
+            constexpr std::array<double, 4> keys   = {{1.0, 0.62, 0.8, 0.5}};
+            constexpr std::array<double, 4> drives = {{1.0, 2.5, 0.4, 1.5}};
+            constexpr std::array<double, 4> levels = {{0.25, 0.4, 0.1, 0.3}};
+            s.key                                  = keys[change % 4];
+            s.drive                                = drives[change % 4];
+            s.level                                = levels[change % 4];
+            return s;
+        }
+
+        void voice_set(tap::tools::ondes::voice& v, const cattools::ondes_spec& s) {
+            v.set_key(s.key);
+            v.set_depth(s.depth);
+            v.set_detect_ms(s.detect);
+            v.set_drive(s.drive);
+            v.set_key_placement(s.key_place == cattools::ondes_key_place::before ? tap::tools::ondes::key_before
+                                                                                 : tap::tools::ondes::key_after);
+            v.set_polarity(s.polarity);
+            v.set_power_stage(s.power);
+            v.set_level(s.level);
+        }
+
+        int compare_voice() {
+            tally            t{"ondes"};
+            constexpr double pi = 3.14159265358979323846;
+            for (const double rate : {44100.0, 48000.0, 96000.0}) {
+                std::vector<double> ribbon(k_voice_frames);
+                std::vector<double> key(k_voice_frames);
+                for (std::size_t n = 0; n < k_voice_frames; ++n) {
+                    const double u = static_cast<double>(n) / static_cast<double>(k_voice_frames);
+                    ribbon[n]      = 12.0 + 28.0 * u + 0.3 * std::sin(2.0 * pi * 5.5 * static_cast<double>(n) / rate);
+                    key[n]         = 0.5 + 0.5 * std::sin(2.0 * pi * 2.0 * static_cast<double>(n) / rate);
+                }
+                for (int variant = 0; variant < 9; ++variant) {
+                    const bool signal = variant == 8;
+                    auto       kernel = std::make_unique<tap::tools::ondes::voice>();
+                    voice_set(*kernel, voice_at(variant, 0));
+                    kernel->set_oversample(voice_at(variant, 0).oversample);
+                    kernel->set_ribbon(ribbon[0]);
+                    kernel->prepare(rate);
+                    std::vector<double> reference(k_voice_frames);
+                    for (std::size_t n = 0; n < k_voice_frames; ++n) {
+                        const std::size_t b = n / k_block;
+                        if (n % k_block == 0 && b % 40 == 0 && b > 0) {
+                            voice_set(*kernel, voice_at(variant, b / 40));
+                        }
+                        if (signal) {
+                            reference[n] = kernel->process(ribbon[n], key[n]);
+                        }
+                        else {
+                            kernel->set_ribbon(ribbon[n]);
+                            reference[n] = kernel->process();
+                        }
+                    }
+
+                    const auto run = [&](auto object, auto width) {
+                        using S                 = typename std::remove_reference_t<decltype(*object)>::value_type;
+                        constexpr std::size_t w = decltype(width)::value;
+                        std::vector<S>        in(w * k_voice_frames);
+                        for (std::size_t n = 0; n < k_voice_frames; ++n) {
+                            in[w * n] = static_cast<S>(ribbon[n]);
+                            if (w == 2) {
+                                in[w * n + w - 1] = static_cast<S>(key[n]);
+                            }
+                        }
+                        std::vector<S> out(k_voice_frames);
+                        for (std::size_t b = 0; b * k_block < k_voice_frames; ++b) {
+                            if (b % 40 == 0) {
+                                if (b == 0) {
+                                    static_cast<void>(object->prepare(rate, voice_at(variant, 0)));
+                                }
+                                else {
+                                    static_cast<void>(object->set(voice_at(variant, b / 40)));
+                                }
+                            }
+                            object->process(catenae::span<const S>(in.data() + w * b * k_block, w * k_block),
+                                            catenae::span<S>(out.data() + b * k_block, k_block));
+                        }
+                        return std::vector<double>(out.begin(), out.end());
+                    };
+                    using one = std::integral_constant<std::size_t, 1>;
+                    using two = std::integral_constant<std::size_t, 2>;
+                    double d  = 0.0;
+                    double f  = 0.0;
+                    if (signal) {
+                        d = largest_distance(run(std::make_unique<cattools::ondes<double, true>>(), two{}), reference);
+                        f = largest_distance(run(std::make_unique<cattools::ondes<float, true>>(), two{}), reference);
+                    }
+                    else {
+                        d = largest_distance(run(std::make_unique<cattools::ondes<double>>(), one{}), reference);
+                        f = largest_distance(run(std::make_unique<cattools::ondes<float>>(), one{}), reference);
+                    }
+                    t.add(rate, variant, d, f);
+                }
+            }
+            return t.report();
+        }
+
     } // namespace
 
 
     int compare_ondes() {
-        return compare_touche();
+        return compare_touche() + compare_triode() + compare_voice();
     }
 
 } // namespace cattools_compare
