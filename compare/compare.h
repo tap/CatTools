@@ -66,6 +66,9 @@ namespace cattools_compare {
     /// tap.adsr~'s and tap.vca~'s scenarios; the count failing.
     int compare_envelopes();
 
+    /// tap.autowah~'s scenarios; the count failing.
+    int compare_autowah();
+
 } // namespace cattools_compare
 
 #endif // CATTOOLS_COMPARE_COMPARE_H

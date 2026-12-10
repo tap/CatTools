@@ -32,6 +32,7 @@ at compile time (an order, a mode).
 | tap.vocoder~ | `cattools/vocoder.h` | a stage of its own over catenae's `biquad` | the 24-band channel vocoder: Q, response, gain, sibilance and its seed, mix | |
 | tap.adsr~ | `cattools/adsr.h` | a stage of its own | the envelope: the analog curve and Jamoma's hybrid, linear and exponential, attack, decay, sustain, release, the threshold, the velocity's sensitivity; a gate a channel | the `trigger` attribute, which is the host's: it gives a gate of 1 or 0 |
 | tap.vca~ | `cattools/vca.h` | a stage of its own | the clean, warm and swing circuits, drive, bias, the warm stage's coupling; the gain a signal | the `gain` attribute, which is the host's: it gives the gain as that signal |
+| tap.autowah~ | `cattools/autowah.h` | a stage of its own | the envelope filter: sensitivity (off at -60 dB, a fixed filter), attack, decay, bias, a signed range, resonance, the low-pass and band-pass nodes, the full- and half-wave rectifiers, drive into the driven circuit at twice the rate, gain, mix; the key and the envelope as channels | presets and their morph (the four factory voicings are `autowah_factory`) |
 | tap.convolve~ | | | | all of it: a partitioned convolution and an impulse response loaded at run time, which catenae does not have (its `fft_fir` is one partition, and a long state of the caller's storage is its trial's T5) |
 
 The TR-808's voices are not in catenae: each is a catenae stage written here (`tr808/voice_stage.h`),
@@ -70,6 +71,10 @@ tap.adsr~ and tap.vca~ are stages of their own: the envelope a gate a channel in
 out, which reaches its peak at the attack time and releases to exactly 0, and the amplifier the
 audio's channels and one gain in, the gain one more channel of the input until catenae's control
 port is built (its D61), when it becomes a control of level.
+tap.autowah~ is a stage of its own: a follower that sweeps a state-variable section's cutoff
+from its bias, each channel its own, the cutoff moving every frame inside the stage; its key, the
+signal the follower tracks, is more channels of the input, and its envelope more of the output,
+each where a template argument asks for it.
 
 ## Build and test
 
@@ -130,7 +135,12 @@ frame apart from TapTools', where its sum of steps reaches the stage's limit a r
 frame's step is large at the shortest times (0.41, an attack that ends a frame early, its next frame
 the sustain of +3 dB); allowing for a frame, each frame against the nearest of TapTools' frame and its two
 neighbours, it stands within 7.9e-3, the analog curve within 1e-4 and the rest Jamoma's dB curves
-summing their steps in `float`.
+summing their steps in `float`. And 27 scenarios of tap.autowah~ (plucked notes at 44.1, 48 and
+96 kHz in nine voicings: the pedal's home, the band-pass node on a half-wave rectifier, driven,
+a sweep down, the sensitivity off, a key that is not the audio, a mix and a gain, driven near its
+top resonance, the bass voicing; the sensitivity, the times, the bias, the range and the resonance
+changed on the way): the `double` object TapTools' bit for bit, the output and the sweep, and the
+`float` one within 5.6e-6.
 `build/compare/cattools_compare` prints every scenario.
 
 ## Using it
@@ -180,12 +190,14 @@ the diode ladder, a plucked riff through the overdrive and the fuzz, their drive
 the saw chord swept through tap.svf~'s driven circuit, a tune in hiss, dry and then through
 tap.nr~, the saw chord through tap.spectra~'s remap swept down and up, and the saw chord vocoded
 by a synthetic voice stepping through the vowels, and a saw line whose gate drives tap.adsr~ and
-the envelope tap.vca~, through each circuit; in `float` at 48 kHz, each file scaled to a peak of -1
-dBFS. `build/tools/cattools_render_tr808 samples`, `build/tools/cattools_render_acid samples`,
-`build/tools/cattools_render_drive samples`, `build/tools/cattools_render_spectral samples` and
-`build/tools/cattools_render_envelopes samples` write them again (`tools/render_tr808.cpp`,
+the envelope tap.vca~, through each circuit, and plucked notes through tap.autowah~'s factory
+voicings, its fixed filter swept by hand and its driven circuit; in `float` at 48 kHz, each file
+scaled to a peak of -1 dBFS. `build/tools/cattools_render_tr808 samples`,
+`build/tools/cattools_render_acid samples`, `build/tools/cattools_render_drive samples`,
+`build/tools/cattools_render_spectral samples`, `build/tools/cattools_render_envelopes samples` and
+`build/tools/cattools_render_autowah samples` write them again (`tools/render_tr808.cpp`,
 `tools/render_acid.cpp`, `tools/render_drive.cpp`, `tools/render_spectral.cpp`,
-`tools/render_envelopes.cpp`).
+`tools/render_envelopes.cpp`, `tools/render_autowah.cpp`).
 
 Or the stage alone, in a chain: `*cattools::tr808::kick<float>::make({}, 48000.0) | catenae::gain<float, 1>{0.5f, 64}`.
 

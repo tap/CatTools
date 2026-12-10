@@ -29,6 +29,7 @@ under TapTools' license, which follows. CatTools itself has no license yet.
 | `include/cattools/vocoder.h` | `vocoder.h` | `a2b2260` | the bank: 24 bands from 50 Hz to 12 kHz, held to 0.45 of the rate, the followers, the sibilance noise and its bands, the equal-power mix, the defaults and ranges |
 | `include/cattools/adsr.h` | `adsr.h` | `a2b2260` | the envelope: the analog curve's 1.4 overshoot, its attack's and its settling's laws and the end at 1e-6, Jamoma's TTAdsr curves with their floor at -120 dB, the threshold, the velocity's law, the ranges and the defaults |
 | `include/cattools/vca.h` | `vca.h` | `a2b2260` | the three circuits: the warm stage's normalized biased tanh and its coupling at 20 Hz, the swing stage's curve, the drive's and the bias's defaults |
+| `include/cattools/autowah.h` | `autowah.h`, `svf.h` | `a2b2260` | the envelope filter: the follower and its rectifiers, the sweep's knee of 1.5 and its law, the cutoff's floor and ceiling, the sensitivity's floor as off, the section's damping clean and driven and its tanh, the equal-power mix, the ranges, the defaults and the four factory voicings |
 
 TapTools' license:
 
