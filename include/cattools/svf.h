@@ -109,7 +109,7 @@ constexpr std::size_t sections_for(const svf_params& params) noexcept {
         return 1;
     }
     const int order = snapped_order(params.order);
-    return order == 8 ? 4 : (order == 4 ? 2 : 1);
+    return order == 8 ? std::size_t{4} : (order == 4 ? std::size_t{2} : std::size_t{1});
 }
 
 
