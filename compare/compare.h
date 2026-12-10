@@ -69,6 +69,9 @@ namespace cattools_compare {
     /// tap.autowah~'s scenarios; the count failing.
     int compare_autowah();
 
+    /// The Ondes Martenot's objects' scenarios; the count failing.
+    int compare_ondes();
+
 } // namespace cattools_compare
 
 #endif // CATTOOLS_COMPARE_COMPARE_H

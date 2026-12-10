@@ -30,6 +30,7 @@ under TapTools' license, which follows. CatTools itself has no license yet.
 | `include/cattools/adsr.h` | `adsr.h` | `a2b2260` | the envelope: the analog curve's 1.4 overshoot, its attack's and its settling's laws and the end at 1e-6, Jamoma's TTAdsr curves with their floor at -120 dB, the threshold, the velocity's law, the ranges and the defaults |
 | `include/cattools/vca.h` | `vca.h` | `a2b2260` | the three circuits: the warm stage's normalized biased tanh and its coupling at 20 Hz, the swing stage's curve, the drive's and the bias's defaults |
 | `include/cattools/autowah.h` | `autowah.h`, `svf.h` | `a2b2260` | the envelope filter: the follower and its rectifiers, the sweep's knee of 1.5 and its law, the cutoff's floor and ceiling, the sensitivity's floor as off, the section's damping clean and driven and its tanh, the equal-power mix, the ranges, the defaults and the four factory voicings |
+| `include/cattools/touche.h` | `touche.h` | `a2b2260` | the intensity key: Quartier et al.'s Table II as TapTools carries it, the travel of 9.5 mm and 9.6 N, Fritsch and Carlson's interpolant with its end slopes, the table of 1,025 points over the measured band, the silence below it, the lookup |
 
 TapTools' license:
 

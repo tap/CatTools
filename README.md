@@ -33,6 +33,7 @@ at compile time (an order, a mode).
 | tap.adsr~ | `cattools/adsr.h` | a stage of its own | the envelope: the analog curve and Jamoma's hybrid, linear and exponential, attack, decay, sustain, release, the threshold, the velocity's sensitivity; a gate a channel | the `trigger` attribute, which is the host's: it gives a gate of 1 or 0 |
 | tap.vca~ | `cattools/vca.h` | a stage of its own | the clean, warm and swing circuits, drive, bias, the warm stage's coupling; the gain a signal | the `gain` attribute, which is the host's: it gives the gain as that signal |
 | tap.autowah~ | `cattools/autowah.h` | a stage of its own | the envelope filter: sensitivity (off at -60 dB, a fixed filter), attack, decay, bias, a signed range, resonance, the low-pass and band-pass nodes, the full- and half-wave rectifiers, drive into the driven circuit at twice the rate, gain, mix; the key and the envelope as channels | presets and their morph (the four factory voicings are `autowah_factory`) |
+| tap.touche~ | `cattools/touche.h` | a stage of its own | the intensity key: Quartier et al.'s published curve, monotone cubic through its seven points, the travel or the force column, the position the design's and ramped or a signal | |
 | tap.convolve~ | | | | all of it: a partitioned convolution and an impulse response loaded at run time, which catenae does not have (its `fft_fir` is one partition, and a long state of the caller's storage is its trial's T5) |
 
 The TR-808's voices are not in catenae: each is a catenae stage written here (`tr808/voice_stage.h`),
@@ -75,6 +76,10 @@ tap.autowah~ is a stage of its own: a follower that sweeps a state-variable sect
 from its bias, each channel its own, the cutoff moving every frame inside the stage; its key, the
 signal the follower tracks, is more channels of the input, and its envelope more of the output,
 each where a template argument asks for it.
+tap.touche~, the Ondes Martenot's intensity key, is a stage of its own: the published
+measurement's curve as a gain, its two tables made once in static storage and a design pointing
+at one; its position is the design's, ramped as TapTools ramps it, or one more channel of the
+input.
 
 ## Build and test
 
@@ -140,7 +145,10 @@ summing their steps in `float`. And 27 scenarios of tap.autowah~ (plucked notes 
 a sweep down, the sensitivity off, a key that is not the audio, a mix and a gain, driven near its
 top resonance, the bass voicing; the sensitivity, the times, the bias, the range and the resonance
 changed on the way): the `double` object TapTools' bit for bit, the output and the sweep, and the
-`float` one within 5.6e-6.
+`float` one within 5.6e-6. And 9 of tap.touche~ (noise through the key at 44.1, 48 and 96 kHz, its
+position moved through the silent zone, the floor, the band and full press with the smoothing on,
+each column, and the position as a signal): the `double` object TapTools' bit for bit, the ramp
+included, and the `float` one within 5.6e-5, where the curve is steep at its floor.
 `build/compare/cattools_compare` prints every scenario.
 
 ## Using it
