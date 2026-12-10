@@ -12,7 +12,7 @@ at compile time (an order, a mode).
 
 | Object | Header | On catenae's | Ported | Not yet |
 |---|---|---|---|---|
-| tap.svf~ | `cattools/svf.h` | `svf`, one, two or four sections | the clean circuit: ten modes, orders 2, 4 and 8, resonance, morph, gain, smoothing | the driven circuit and its oversampling; a cutoff at signal rate |
+| tap.svf~ | `cattools/svf.h` | `svf`, one, two or four sections | the clean circuit: ten modes, orders 2, 4 and 8, resonance, morph, gain, smoothing | a cutoff at signal rate (the driven circuit is `svf_driven.h`) |
 | tap.808.kick~ | `cattools/tr808/kick.h` | a stage of its own | the bridged-T bass drum: decay, tone, level and the bends (tuning, pulse, sigh, attack) | |
 | tap.808.snare~ | `cattools/tr808/snare.h` | a stage of its own | two resonators and the snappy noise: tone, snappy, level, tuning, drive, seed | |
 | tap.808.tom~ | `cattools/tr808/tom.h` | a stage of its own | low, mid and high, tom or conga: tuning, level, drive, seed | a new size or model silencing the voice, as TapTools' does |
@@ -24,6 +24,9 @@ at compile time (an order, a mode).
 | tap.ladder~ | `cattools/ladder.h` | a stage of its own, catenae's `butterworth` around it | the transistor ladder: six modes, frequency, resonance, drive, compensation, asymmetry, gain, the fast and exact solvers, 1, 2 or 4 times the rate | presets and their morph; a cutoff at signal rate |
 | tap.diode~ | `cattools/diode.h` | a stage of its own, catenae's `butterworth` around it | the TB-303's diode ladder: frequency, resonance, drive, the feedback high-pass, gain, both solvers, 1, 2 or 4 times the rate | presets and their morph; a cutoff at signal rate |
 | tap.303~ | `cattools/tb303.h` | a stage of its own, over `diode.h`'s core | the whole voice: pitch and gate signals, accent, slide, the C13 sweep, the panel and the Devil Fish bends, the clean and warm VCA, seed and tolerance, the `note`, `bang`, `release`, pitch and `clear` messages | presets and their morph |
+| tap.svf~, driven | `cattools/svf_driven.h` | a stage of its own, catenae's `butterworth` around it | the driven circuit: the drive, a tanh on each section's band node, self-oscillation from a resonance of 1/1.05, the clean circuit's modes, orders and parameters, 1, 2 or 4 times the rate | a cutoff at signal rate |
+| tap.overdrive~ | `cattools/overdrive.h` | a stage of its own, catenae's `butterworth` and `ramped_biquad` around it | the feedback soft-clipper: drive, body, asymmetry, preamp, output, 1, 2, 4 or 8 times the rate | |
+| tap.fuzz~ | `cattools/fuzz.h` | a stage of its own, catenae's `butterworth` and `ramped_biquad` around it | the two clipping stages: gain, edge, asymmetry, bass, treble, contrast, level, 1, 2, 4 or 8 times the rate by doublings | |
 
 The TR-808's voices are not in catenae: each is a catenae stage written here (`tr808/voice_stage.h`),
 its circuit's blocks (`tr808/circuit.h`) each split into numbers made between calls and memory the
@@ -46,6 +49,12 @@ the gate is held slides. Its messages (`note`, `bang`, `release`, a pitch alone,
 carried to the audio thread in their order and applied before the next block, sixteen at most
 between two blocks. Its cutoff and its pitch move every frame, so a frame calls `exp2`, `tan` and
 `tanh`; its tail is the VCA's release once the gate falls.
+The distortions are stages of their own as well: tap.overdrive~'s clipper in a loop with a
+low-pass, tap.fuzz~'s two clipping stages and tap.svf~'s driven circuit, each run faster than the
+rate between catenae's Butterworth low-passes, and the overdrive's and the fuzz's voicing sections
+catenae's `ramped_biquad` from its cookbook (`support/eq.h`), which runs in direct form I where
+TapTools runs the transposed second. Their numbers ramp as the ladders' do; tap.svf~'s driven
+circuit sings on past its threshold, and its tail is then endless.
 
 ## Build and test
 
@@ -84,7 +93,12 @@ voice (a two-second pattern with accents and slides, each factor, solver and VCA
 The `float` voice stands up to 0.52 from it against peaks of 0.44: its oscillator keeps its phase
 in `float`, so after a few notes the saw's edge falls a little away from TapTools' and the samples
 beside it differ by up to the edge's height. Its pitch is the battery's to measure, within 1e-4 of
-the note's. `build/compare/cattools_compare` prints every scenario.
+the note's. And the distortions: 36 scenarios of the overdrive (each factor, body -1, 0 and 0.6,
+44.1, 48 and 96 kHz, three changes on the way) and 36 of the fuzz (each factor, edge 0, 0.4 and
+0.8), the `double` objects within 1.3e-15 and 5.1e-15 of TapTools' kernels, where the voicing
+sections' two forms round apart, and the `float` ones within 7.5e-6 and 1.4e-4; and 270 of
+tap.svf~'s driven circuit (ten modes, each order and factor), the `double` filter TapTools' bit for
+bit and the `float` one within 5.4e-6. `build/compare/cattools_compare` prints every scenario.
 
 ## Using it
 
@@ -129,9 +143,11 @@ acid.process(out);                                  // none, only messages
 
 `samples/` holds what they sound like: a four-bar beat and each TR-808 voice alone, an acid line
 on the TB-303 voice clean and then warm and driven, and a saw chord swept through the ladder and
-the diode ladder; in `float` at 48 kHz, each file scaled to a peak of -1 dBFS.
-`build/tools/cattools_render_tr808 samples` and `build/tools/cattools_render_acid samples` write
-them again (`tools/render_tr808.cpp`, `tools/render_acid.cpp`).
+the diode ladder, a plucked riff through the overdrive and the fuzz, their drive turned up, and
+the saw chord swept through tap.svf~'s driven circuit; in `float` at 48 kHz, each file scaled to
+a peak of -1 dBFS. `build/tools/cattools_render_tr808 samples`, `build/tools/cattools_render_acid
+samples` and `build/tools/cattools_render_drive samples` write them again
+(`tools/render_tr808.cpp`, `tools/render_acid.cpp`, `tools/render_drive.cpp`).
 
 Or the stage alone, in a chain: `*cattools::tr808::kick<float>::make({}, 48000.0) | catenae::gain<float, 1>{0.5f, 64}`.
 

@@ -17,8 +17,12 @@ under TapTools' license, which follows. CatTools itself has no license yet.
 | `include/cattools/tr808/cymbal.h` | `tr808_cymbal.h` | `a2b2260` | the cymbal's circuit |
 | `include/cattools/ladder.h` | `ladder.h` | `a2b2260` | the ladder's core: its prediction, its two solvers and their tolerances, the asymmetry, the compensation, the modes' mixes, the ranges |
 | `include/cattools/diode.h` | `diode_ladder.h` | `a2b2260` | the diode ladder's core: its closed-form linear solve, the secant gains, its two solvers, the feedback high-pass, the tuning, the ranges |
-| `include/cattools/support/oversampling.h` | `ladder.h`, `diode_ladder.h` | `a2b2260` | how the cores run faster than the rate: the zeros stuffed, the gain, the low-passes' corner, the last output kept |
+| `include/cattools/support/oversampling.h` | `ladder.h`, `diode_ladder.h`, `fuzz.h` | `a2b2260` | how the cores run faster than the rate: the zeros stuffed, the gain, the low-passes' corner, the last output kept; the fuzz's doublings, their order-8 low-passes at 0.225 and the first of each pair kept |
 | `include/cattools/tb303.h` | `tb303_voice.h`, `vco.h`, `vca.h` | `a2b2260` | the voice: its envelopes, the accent and its C13 circuit, the envmod law and the square shaper's measured constants (Open303's, as TapTools carries them), the coupling high-passes, the slide, the unit's spread and its draws; the saw, its bend and rounding and its tolerances; the warm VCA's curve |
+| `include/cattools/svf_driven.h` | `svf.h` | `a2b2260` | the driven circuit: the drive, the tanh on the band node, the last section's damping past the threshold, with the modes' mixes, the morph, the sections' Qs and the EQ tables the clean circuit's mapping carries |
+| `include/cattools/overdrive.h` | `overdrive.h` | `a2b2260` | the feedback clipper: its loop solved without a delay, the shaper and its bias, the clean path, the drive's and the body's laws and the voicing constants, the high-pass, the DC blocker, the two sections' frequencies, Qs and gains, the output's trim |
+| `include/cattools/fuzz.h` | `fuzz.h` | `a2b2260` | the two clipping stages: their curves, knees, bias and offset, the coupling filters' corners, the gain's and the edge's laws, the three sections' frequencies, Qs and gains, the DC blocker |
+| `include/cattools/support/eq.h` | `overdrive.h`, `fuzz.h` | `a2b2260` | a shelf's Q of the square root of one half |
 
 TapTools' license:
 

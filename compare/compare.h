@@ -57,6 +57,9 @@ namespace cattools_compare {
     /// The TB-303 voice's scenarios; the count failing.
     int compare_tb303();
 
+    /// The overdrive's, the fuzz's and the svf's driven circuit's scenarios; the count failing.
+    int compare_distortions();
+
 } // namespace cattools_compare
 
 #endif // CATTOOLS_COMPARE_COMPARE_H

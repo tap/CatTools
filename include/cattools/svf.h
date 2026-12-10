@@ -34,13 +34,13 @@
 /// | Ramps      | frequency, resonance, morph and gain over `smooth` ms, linear in `g`, `k` and the mixes |
 /// | Jumps      | a change of mode or order; a clear, which also ends a ramp                               |
 /// | Refused    | a parameter that is not finite: `invalid_argument`, and nothing is posted               |
-/// | Not ported | the driven circuit, its oversampling and a cutoff at signal rate                         |
+/// | Not ported | a cutoff at signal rate; the driven circuit is `svf_driven.h`'s                         |
 ///
-/// Not ported yet: the driven circuit (a tanh in the band node, oversampled), which is a nonlinear
-/// stage catenae does not have, and a cutoff at signal rate, which waits on catenae's control
-/// input (its trial's T2). In TapTools a ramp moves the frequency in Hz and recomputes `tan`
-/// every frame; here it moves `g` linearly, so a sweep's path differs while it ramps and its ends
-/// are the same filter. The host flushes subnormals to zero, as catenae assumes.
+/// The driven circuit (a tanh in the band node, oversampled) is a nonlinear stage catenae does not
+/// have, written here (`svf_driven.h`); a host that offers both circuits holds both. Not ported
+/// yet: a cutoff at signal rate, which waits on catenae's control input (its trial's T2). In TapTools a ramp moves the
+/// frequency in Hz and recomputes `tan` every frame; here it moves `g` linearly, so a sweep's path differs while it
+/// ramps and its ends are the same filter. The host flushes subnormals to zero, as catenae assumes.
 //
 // Copyright 2026 Timothy Place
 
