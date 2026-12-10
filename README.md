@@ -30,6 +30,8 @@ at compile time (an order, a mode).
 | tap.nr~ | `cattools/nr.h` | `stft`, `istft` and `steady`, a stage of spectra between them | the spectral gate: threshold, slope, the FFT size (16 to 8,192, chosen by type) | sizes above 8,192 |
 | tap.spectra~ | `cattools/spectra.h` | `stft`, `istft` and `steady`, a stage of spectra between them | the remap of bins: remap, the FFT size (16 to 8,192) | sizes above 8,192 |
 | tap.vocoder~ | `cattools/vocoder.h` | a stage of its own over catenae's `biquad` | the 24-band channel vocoder: Q, response, gain, sibilance and its seed, mix | |
+| tap.adsr~ | `cattools/adsr.h` | a stage of its own | the envelope: the analog curve and Jamoma's hybrid, linear and exponential, attack, decay, sustain, release, the threshold, the velocity's sensitivity; a gate a channel | the `trigger` attribute, which is the host's: it gives a gate of 1 or 0 |
+| tap.vca~ | `cattools/vca.h` | a stage of its own | the clean, warm and swing circuits, drive, bias, the warm stage's coupling; the gain a signal | the `gain` attribute, which is the host's: it gives the gain as that signal |
 | tap.convolve~ | | | | all of it: a partitioned convolution and an impulse response loaded at run time, which catenae does not have (its `fft_fir` is one partition, and a long state of the caller's storage is its trial's T5) |
 
 The TR-808's voices are not in catenae: each is a catenae stage written here (`tr808/voice_stage.h`),
@@ -64,6 +66,10 @@ in `steady`, and a frame's delay so their latency is TapTools', N frames (`spect
 size is a type's, and a Max object given its size as an argument picks the type with
 `with_fft_size`. tap.vocoder~ is a stage of its own over 48 of catenae's band-passes; it takes two
 signals, the modulator and the carrier.
+tap.adsr~ and tap.vca~ are stages of their own: the envelope a gate a channel in and its envelope
+out, which reaches its peak at the attack time and releases to exactly 0, and the amplifier the
+audio's channels and one gain in, the gain one more channel of the input until catenae's control
+port is built (its D61), when it becomes a control of level.
 
 ## Build and test
 
@@ -114,7 +120,17 @@ scenarios of tap.vocoder~ (44.1, 48 and 96 kHz, with and without sibilance, two 
 gain and seed changed on the way), the `double` object within 1.1e-14 and the `float` one within
 1.9e-5. A change of the vocoder's Q is printed and not gated: catenae's band-passes hold transposed
 direct form II's memory where TapTools' hold direct form I's, so what rings on after the bands are
-redesigned differs, by 4.7e-3 in that scenario, while the filters are the same.
+redesigned differs, by 4.7e-3 in that scenario, while the filters are the same. And 30 scenarios of
+tap.adsr~ (a gate of notes at 1, 2 and 0.5 with retriggers in an attack and in a release, each
+curve, sensitivity 0 and 0.7, 44.1, 48 and 96 kHz, the times, the sustain and the threshold changed
+on the way, and the curve too in a fifth of them) and 18 of tap.vca~ (each circuit, its coupling on
+and off, a gain through 0 to 3, the drive and the bias changed on the way): each `double` object
+TapTools' bit for bit, the `float` amplifier within 3.6e-6. A `float` envelope can end a stage a
+frame apart from TapTools', where its sum of steps reaches the stage's limit a rounding apart, and a
+frame's step is large at the shortest times (0.41, an attack that ends a frame early, its next frame
+the sustain of +3 dB); allowing for a frame, each frame against the nearest of TapTools' frame and its two
+neighbours, it stands within 7.9e-3, the analog curve within 1e-4 and the rest Jamoma's dB curves
+summing their steps in `float`.
 `build/compare/cattools_compare` prints every scenario.
 
 ## Using it
@@ -163,11 +179,13 @@ on the TB-303 voice clean and then warm and driven, and a saw chord swept throug
 the diode ladder, a plucked riff through the overdrive and the fuzz, their drive turned up, and
 the saw chord swept through tap.svf~'s driven circuit, a tune in hiss, dry and then through
 tap.nr~, the saw chord through tap.spectra~'s remap swept down and up, and the saw chord vocoded
-by a synthetic voice stepping through the vowels; in `float` at 48 kHz, each file scaled to a peak
-of -1 dBFS. `build/tools/cattools_render_tr808 samples`, `build/tools/cattools_render_acid
-samples`, `build/tools/cattools_render_drive samples` and `build/tools/cattools_render_spectral
-samples` write them again (`tools/render_tr808.cpp`, `tools/render_acid.cpp`,
-`tools/render_drive.cpp`, `tools/render_spectral.cpp`).
+by a synthetic voice stepping through the vowels, and a saw line whose gate drives tap.adsr~ and
+the envelope tap.vca~, through each circuit; in `float` at 48 kHz, each file scaled to a peak of -1
+dBFS. `build/tools/cattools_render_tr808 samples`, `build/tools/cattools_render_acid samples`,
+`build/tools/cattools_render_drive samples`, `build/tools/cattools_render_spectral samples` and
+`build/tools/cattools_render_envelopes samples` write them again (`tools/render_tr808.cpp`,
+`tools/render_acid.cpp`, `tools/render_drive.cpp`, `tools/render_spectral.cpp`,
+`tools/render_envelopes.cpp`).
 
 Or the stage alone, in a chain: `*cattools::tr808::kick<float>::make({}, 48000.0) | catenae::gain<float, 1>{0.5f, 64}`.
 

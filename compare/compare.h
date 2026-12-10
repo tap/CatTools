@@ -63,6 +63,9 @@ namespace cattools_compare {
     /// tap.nr~'s, tap.spectra~'s and tap.vocoder~'s scenarios; the count failing.
     int compare_spectral();
 
+    /// tap.adsr~'s and tap.vca~'s scenarios; the count failing.
+    int compare_envelopes();
+
 } // namespace cattools_compare
 
 #endif // CATTOOLS_COMPARE_COMPARE_H
