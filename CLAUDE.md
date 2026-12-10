@@ -44,7 +44,7 @@ to the audio thread through a catenae `mailbox`, and `process()` on one audio th
   `catenae::stage_traits` for each stage in `float` and `double` and runs catenae's generic
   harness over it (`submodules/catenae/tests/support/catenae_test/harness.h`); a new stage joins
   its list. A configuration is at most 512 bytes: a filter no setting changes is a constant
-  (`tools/oversampling_tables.cpp` writes the oversamplers', checked by
+  (`tools/oversampling_tables.cpp` writes the oversamplers', checked on Linux by
   `tools.OversamplingTablesAreTheGeneratorsOutput`), and a design past the budget (the vocoder's
   bands) is held by `design_view`, the caller keeping it, `make(spec, rate, storage)` writing it,
   and `host` keeping the copy the stage views on the audio side.

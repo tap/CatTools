@@ -341,11 +341,11 @@ TYPED_TEST(autowah_formats, TheFactoryVoicingsAreMadeAndTheFixedFilterHasItsSens
 
 
 TEST(AutowahFormats, FloatStandsNearDouble) {
-    const auto         x = pluck<double>(24000, 12000);
-    std::vector<float> xf(x.begin(), x.end());
-    const auto         d     = run_in_blocks<cattools::autowah_stage<double, 1, false, true>>(still(), x);
-    const auto         f     = run_in_blocks<cattools::autowah_stage<float, 1, false, true>>(still(), xf);
-    double             worst = 0.0;
+    const auto x     = pluck<double>(24000, 12000);
+    const auto xf    = pluck<float>(24000, 12000);
+    const auto d     = run_in_blocks<cattools::autowah_stage<double, 1, false, true>>(still(), x);
+    const auto f     = run_in_blocks<cattools::autowah_stage<float, 1, false, true>>(still(), xf);
+    double     worst = 0.0;
     for (std::size_t n = 0; n < d.size(); ++n) {
         worst = std::max(worst, std::abs(d[n] - static_cast<double>(f[n])));
     }

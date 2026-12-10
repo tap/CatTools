@@ -23,14 +23,15 @@ add_test(NAME tools.RenderAutowah COMMAND cattools_render_autowah "${CMAKE_CURRE
 add_test(NAME tools.RenderOndes COMMAND cattools_render_ondes "${CMAKE_CURRENT_BINARY_DIR}")
 
 # The oversamplers' low-passes are constants this generator writes from catenae's designer; the
-# check fails when the committed header is not what it writes now.
-add_executable(cattools_oversampling_tables oversampling_tables.cpp)
-target_link_libraries(cattools_oversampling_tables PRIVATE catenae::catenae catenae::trap_handler catenae_contraction
-                                                           cattools_strict)
-if(MSVC)
-    target_compile_definitions(cattools_oversampling_tables PRIVATE _CRT_SECURE_NO_WARNINGS)
+# check fails when the committed header is not what it writes now. As catenae's own generators, it
+# is built and checked where the header was written, a Linux host with glibc: another libm may
+# round the designer's tangent otherwise.
+if(NOT CMAKE_CROSSCOMPILING AND CMAKE_SYSTEM_NAME STREQUAL "Linux")
+    add_executable(cattools_oversampling_tables oversampling_tables.cpp)
+    target_link_libraries(cattools_oversampling_tables PRIVATE catenae::catenae catenae::trap_handler
+                                                               catenae_contraction cattools_strict)
+    add_test(NAME tools.OversamplingTablesAreTheGeneratorsOutput
+             COMMAND "${CMAKE_COMMAND}" -DGENERATOR=$<TARGET_FILE:cattools_oversampling_tables>
+                     "-DCOMMITTED=${PROJECT_SOURCE_DIR}/include/cattools/support/oversampling_tables.h"
+                     "-DWORK=${CMAKE_CURRENT_BINARY_DIR}" -P "${CMAKE_CURRENT_SOURCE_DIR}/check_tables.cmake")
 endif()
-add_test(NAME tools.OversamplingTablesAreTheGeneratorsOutput
-         COMMAND "${CMAKE_COMMAND}" -DGENERATOR=$<TARGET_FILE:cattools_oversampling_tables>
-                 "-DCOMMITTED=${PROJECT_SOURCE_DIR}/include/cattools/support/oversampling_tables.h"
-                 "-DWORK=${CMAKE_CURRENT_BINARY_DIR}" -P "${CMAKE_CURRENT_SOURCE_DIR}/check_tables.cmake")

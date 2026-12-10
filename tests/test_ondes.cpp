@@ -434,10 +434,11 @@ TEST(OndesFormats, FloatStandsNearDouble) {
     for (std::size_t n = 0; n < ribbon.size(); ++n) {
         ribbon[n] = 20.0 + 20.0 * static_cast<double>(n) / 9600.0;
     }
-    const std::vector<float> rf(ribbon.begin(), ribbon.end());
-    const auto               d     = run_in_blocks<cattools::ondes_stage<double>>({}, ribbon);
-    const auto               f     = run_in_blocks<cattools::ondes_stage<float>>({}, rf);
-    double                   worst = 0.0;
+    std::vector<float> rf(ribbon.size());
+    std::transform(ribbon.begin(), ribbon.end(), rf.begin(), [](double v) { return static_cast<float>(v); });
+    const auto d     = run_in_blocks<cattools::ondes_stage<double>>({}, ribbon);
+    const auto f     = run_in_blocks<cattools::ondes_stage<float>>({}, rf);
+    double     worst = 0.0;
     for (std::size_t n = 0; n < d.size(); ++n) {
         worst = std::max(worst, std::abs(d[n] - static_cast<double>(f[n])));
     }
