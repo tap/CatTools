@@ -54,7 +54,7 @@ namespace {
                    cattools::ladder_filter<S, 2>, cattools::diode_filter<S, 1>, cattools::svf_driven_stage<S, 2>,
                    cattools::overdrive_stage<S, 2>, cattools::fuzz_stage<S, 2>, cattools::nr_stage<S, 256>,
                    cattools::spectra_stage<S, 256>, cattools::vocoder_stage<S>, cattools::adsr_stage<S, 1>,
-                   cattools::autowah_stage<S, 1, false, false>, cattools::autowah_stage<S, 2, true, true>,
+                   cattools::autowah_stage<S, 1, false, false>, cattools::autowah_stage<S, 2, false, true>,
                    cattools::touche_stage<S, 1, false>, cattools::triode_stage<S, 1>, cattools::metallique_stage<S, 2>,
                    cattools::trigger_row_stage<S>, cattools::note_row_stage<S>,
                    // At 48 kHz: the harness holds two states on the stack at once.
@@ -332,4 +332,36 @@ TEST(stage_contract, TheVoiceAGeneratorWithControlsMeetsCatenaesContractInAnEmit
     the_voice_meets_the_contract<float, true>();
     the_voice_meets_the_contract<double, false>();
     the_voice_meets_the_contract<double, true>();
+}
+
+
+namespace {
+
+    /// A key of plucks, each falling, loud enough to sweep the filter.
+    template <typename S>
+    S plucked_key(std::size_t i) {
+        const double t = static_cast<double>(i % 400);
+        return static_cast<S>(0.9 * std::exp(-t / 80.0) * std::sin(0.07 * static_cast<double>(i)));
+    }
+
+
+    /// tap.autowah~ with catenae's key, its sweeps after its output.
+    template <typename S>
+    void the_envelope_key_meets_the_contract() {
+        using stage_type = cattools::autowah_stage<S, 2, true, true>;
+        static_assert(catenae::stage_traits<stage_type>::has_key, "the key is catenae's");
+        const auto sig = catenae_test::signals(&plucked_key<S>);
+        meets_the_contract<stage_type>(sig);
+        auto             design = std::make_unique<typename stage_type::design_type>();
+        const stage_type stage  = made<stage_type>(*design);
+        EXPECT_TRUE(
+            catenae_test::held_is_run_repeating(stage, sig, catenae_test::signals([](std::size_t) { return S(0); })));
+    }
+
+} // namespace
+
+
+TEST(stage_contract, TheEnvelopeFilterWithAKeyMeetsCatenaesContract) {
+    the_envelope_key_meets_the_contract<float>();
+    the_envelope_key_meets_the_contract<double>();
 }

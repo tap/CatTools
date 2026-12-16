@@ -118,13 +118,10 @@ namespace cattools_compare {
         template <typename S>
         std::vector<double> cattools_output(double rate, int variant, const std::vector<double>& x,
                                             const std::vector<double>& key) {
-            auto           object = std::make_unique<cattools::autowah<S, 1, true, true>>();
-            std::vector<S> in(2 * k_frames);
-            for (std::size_t i = 0; i < k_frames; ++i) {
-                in[2 * i]     = static_cast<S>(x[i]);
-                in[2 * i + 1] = static_cast<S>(key[i]);
-            }
-            std::vector<S> out(2 * k_frames);
+            auto                 object = std::make_unique<cattools::autowah<S, 1, true, true>>();
+            const std::vector<S> in(x.begin(), x.end());
+            const std::vector<S> side(key.begin(), key.end());
+            std::vector<S>       out(2 * k_frames);
             for (std::size_t b = 0; b * k_block < k_frames; ++b) {
                 if (b % k_every == 0 && b / k_every < 4) {
                     const auto p = spec_at(variant, b / k_every);
@@ -135,8 +132,9 @@ namespace cattools_compare {
                         static_cast<void>(object->set(p.with_rate_hz(rate)));
                     }
                 }
-                object->process(catenae::span<const S>(in.data() + 2 * b * k_block, 2 * k_block),
-                                catenae::span<S>(out.data() + 2 * b * k_block, 2 * k_block));
+                object->process(catenae::span<const S>(in.data() + b * k_block, k_block),
+                                catenae::span<S>(out.data() + 2 * b * k_block, 2 * k_block),
+                                catenae::span<const S>(side.data() + b * k_block, k_block));
             }
             return std::vector<double>(out.begin(), out.end());
         }

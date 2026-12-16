@@ -32,7 +32,7 @@ at compile time (an order, a mode).
 | tap.vocoder~ | `cattools/vocoder.h` | a stage of its own over catenae's `biquad` | the 24-band channel vocoder: Q, response, gain, sibilance and its seed, mix | |
 | tap.adsr~ | `cattools/adsr.h` | a stage of its own | the envelope: the analog curve and Jamoma's hybrid, linear and exponential, attack, decay, sustain, release, the threshold, the velocity's sensitivity; a gate a channel | the `trigger` attribute, which is the host's: it gives a gate of 1 or 0 |
 | tap.vca~ | `cattools/vca.h` | a stage of its own | the clean, warm and swing circuits, drive, bias, the warm stage's coupling; the gain a signal, catenae's control of level | the `gain` attribute, which is the host's: it gives the gain as that control |
-| tap.autowah~ | `cattools/autowah.h` | a stage of its own | the envelope filter: sensitivity (off at -60 dB, a fixed filter), attack, decay, bias, a signed range, resonance, the low-pass and band-pass nodes, the full- and half-wave rectifiers, drive into the driven circuit at twice the rate, gain, mix; the key and the envelope as channels | presets and their morph (the four factory voicings are `autowah_factory`) |
+| tap.autowah~ | `cattools/autowah.h` | a stage of its own | the envelope filter: sensitivity (off at -60 dB, a fixed filter), attack, decay, bias, a signed range, resonance, the low-pass and band-pass nodes, the full- and half-wave rectifiers, drive into the driven circuit at twice the rate, gain, mix; the key catenae's key and the envelope as channels | presets and their morph (the four factory voicings are `autowah_factory`) |
 | tap.touche~ | `cattools/touche.h` | a stage of its own | the intensity key: Quartier et al.'s published curve, monotone cubic through its seven points, the travel or the force column, the position the design's and ramped or a signal, catenae's control of level | |
 | tap.triode~ | `cattools/triode.h` | a stage of its own | a triode stage on the published tube model: the 6F5, 6C5 and 2A3 at the demodulator's, preamplifier's and power amplifier's points, drive, the coupling's and the plate's corners | |
 | tap.ondes~ | `cattools/ondes.h` | a generator of its own, catenae's `butterworth` after it | the voice: the heterodyne envelope in closed form, the detector, the two triodes and the power stage, the key after or before them, depth, the detector's time, drive, polarity, level, 1, 2, 4 or 8 times the rate; the ribbon a signal, catenae's control of octaves, and the key the design's or a signal, its control of level | the waveform registers, which no source gives |
@@ -84,8 +84,9 @@ audio's channels in and out, its gain catenae's control of level, a value a fram
 last frame's (or at 1 before any) where no signal comes.
 tap.autowah~ is a stage of its own: a follower that sweeps a state-variable section's cutoff
 from its bias, each channel its own, the cutoff moving every frame inside the stage; its key, the
-signal the follower tracks, is more channels of the input, and its envelope more of the output,
-each where a template argument asks for it.
+signal the follower tracks, is catenae's key (`key_port`), which the host takes after the output
+and reads silent where none is given, and its envelope is more channels of the output, each where
+a template argument asks for it.
 tap.touche~, the Ondes Martenot's intensity key, is a stage of its own: the published
 measurement's curve as a gain, its two tables made once in static storage and a design pointing
 at one; its position is the design's, ramped as TapTools ramps it, or catenae's control of

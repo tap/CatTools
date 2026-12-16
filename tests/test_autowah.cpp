@@ -26,9 +26,9 @@ namespace {
 
     /// `x` through a stage of `spec`, from rest, in buffers of `buffer` frames.
     template <typename Stage>
-    std::vector<typename Stage::sample_type> run_in_blocks(const typename Stage::spec_type&                spec,
-                                                           const std::vector<typename Stage::sample_type>& x,
-                                                           std::size_t buffer = 64) {
+    std::vector<typename Stage::sample_type>
+    run_in_blocks(const typename Stage::spec_type& spec, const std::vector<typename Stage::sample_type>& x,
+                  std::size_t buffer = 64, const std::vector<typename Stage::sample_type>& key = {}) {
         using sample                = typename Stage::sample_type;
         constexpr std::size_t In    = Stage::input_port::channels;
         constexpr std::size_t Out   = Stage::output_port::channels;
@@ -40,9 +40,15 @@ namespace {
         const std::size_t     frames = x.size() / In;
         std::vector<sample>   y(frames * Out);
         for (std::size_t at = 0; at < frames; at += buffer) {
-            const std::size_t n = std::min(buffer, frames - at);
-            stage->run(*st, none, catenae::span<const sample>(x.data() + at * In, n * In),
-                       catenae::span<sample>(y.data() + at * Out, n * Out));
+            const std::size_t                 n = std::min(buffer, frames - at);
+            const catenae::span<const sample> in(x.data() + at * In, n * In);
+            const catenae::span<sample>       out(y.data() + at * Out, n * Out);
+            if constexpr (catenae::stage_traits<Stage>::has_key) {
+                stage->run(*st, none, in, out, catenae::span<const sample>(key.data() + at * In, n * In));
+            }
+            else {
+                stage->run(*st, none, in, out);
+            }
         }
         return y;
     }
@@ -203,23 +209,46 @@ TYPED_TEST(autowah_formats, AMixOfNoneIsTheInputTimesTheGain) {
 
 TYPED_TEST(autowah_formats, TheKeyDrivesTheSweepAndNotTheAudio) {
     using stage = cattools::autowah_stage<TypeParam, 1, true, true>;
+    static_assert(catenae::stage_traits<stage>::has_key, "the key is catenae's");
     // The audio silent and the key loud: the sweep rises and the output stays silent.
-    const auto             key = pluck<TypeParam>(4800, 4800);
-    std::vector<TypeParam> in(2 * 4800, TypeParam(0));
-    for (std::size_t n = 0; n < 4800; ++n) {
-        in[2 * n + 1] = key[n];
-    }
-    const auto y = run_in_blocks<stage>(still(), in);
+    const auto                   key = pluck<TypeParam>(4800, 4800);
+    const std::vector<TypeParam> silent(4800, TypeParam(0));
+    const auto                   y = run_in_blocks<stage>(still(), silent, 64, key);
     EXPECT_EQ(largest(lane(y, 2, 0)), TypeParam(0));
     EXPECT_GT(largest(lane(y, 2, 1)), TypeParam(0.3));
 
     // The key the audio itself: the stage without a key.
-    for (std::size_t n = 0; n < 4800; ++n) {
-        in[2 * n] = key[n];
-    }
-    const auto keyed = run_in_blocks<stage>(still(), in);
+    const auto keyed = run_in_blocks<stage>(still(), key, 64, key);
     const auto plain = run_in_blocks<cattools::autowah_stage<TypeParam, 1, false, true>>(still(), key);
     EXPECT_EQ(keyed, plain);
+}
+
+
+TYPED_TEST(autowah_formats, TheHostPassesTheKeyAndWithoutOneTheKeyIsSilent) {
+    using host = cattools::autowah<TypeParam, 1, true, true>;
+    static_assert(host::takes_key && host::key_channels == 1, "a key a channel");
+    const auto                   x = pluck<TypeParam>(4800, 4800);
+    const std::vector<TypeParam> silent(4800, TypeParam(0));
+    const auto                   key     = pluck<TypeParam>(4800, 2400, 220.0);
+    const auto                   through = [&](const std::vector<TypeParam>* k) {
+        auto object = std::make_unique<host>();
+        EXPECT_TRUE(object->prepare(still().with_rate_hz(k_rate)).has_value());
+        std::vector<TypeParam> y(2 * 4800);
+        for (std::size_t at = 0; at < 4800; at += 64) {
+            const catenae::span<const TypeParam> in(x.data() + at, 64);
+            const catenae::span<TypeParam>       out(y.data() + 2 * at, 2 * 64);
+            if (k == nullptr) {
+                object->process(in, out);
+            }
+            else {
+                object->process(in, out, catenae::span<const TypeParam>(k->data() + at, 64));
+            }
+        }
+        return y;
+    };
+    EXPECT_EQ(through(&key), (run_in_blocks<cattools::autowah_stage<TypeParam, 1, true, true>>(still(), x, 64, key)));
+    EXPECT_EQ(through(nullptr), through(&silent));
+    EXPECT_EQ(largest(lane(through(nullptr), 2, 1)), TypeParam(0));
 }
 
 

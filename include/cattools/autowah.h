@@ -17,11 +17,11 @@
 /// of the input and the filter (100 %, the filter alone, the pedal) times a gain.
 ///
 /// The cutoff moves every frame with the follower, inside the stage: no control at signal rate is
-/// needed. A key, the signal the follower tracks in place of the input, is `Ch` more channels of
-/// the input where `Keyed` is set, after the audio's, as tap.autowah~'s right inlet is: a side input
-/// is one more channel of the input until catenae decides one. Where `Envelope` is set the output
-/// carries `Ch` more channels after the audio's, each channel's sweep, 0 to 1, as its right outlet
-/// does.
+/// needed. A key, the signal the follower tracks in place of the input, is catenae's key where
+/// `Keyed` is set: `key_port`, `Ch` interleaved channels beside the input, as tap.autowah~'s right
+/// inlet is. Its held run reads the key silent, as an unconnected inlet is, so the follower falls
+/// and the filter rests at the bias. Where `Envelope` is set the output carries `Ch` more channels
+/// after the audio's, each channel's sweep, 0 to 1, as its right outlet does.
 ///
 /// The design holds the numbers a frame reads (the sensitivity's gain, the follower's two
 /// coefficients, the bias, the range, the damping, the gain in, the dry and wet gains), which a
@@ -36,8 +36,9 @@
 ///
 /// | Contract   |                                                                                     |
 /// |------------|-------------------------------------------------------------------------------------|
-/// | Ports      | `port<S, Ch>` in, then `Ch` keys where `Keyed`; `port<S, Ch>` out, then `Ch` sweeps  |
-/// |            | where `Envelope`; interleaved, in place where neither is set                          |
+/// | Ports      | `port<S, Ch>` in; `port<S, Ch>` out, then `Ch` sweeps where `Envelope`; interleaved, |
+/// |            | in place where `Envelope` is not set                                                 |
+/// | Key        | `key_port`, `port<S, Ch>`, where `Keyed`; silent in the held run                     |
 /// | Spec       | sensitivity -60 (off) to 24 dB; attack 0.05 to 100 ms; decay 10 to 5000 ms; bias 20  |
 /// |            | Hz to 20 kHz; range -5 to 5 octaves; resonance 0 to 1; drive 0 to 24 dB; gain dB;    |
 /// |            | mix 0 to 100 %; response; rectifier; smoothing ms                                     |
@@ -158,21 +159,34 @@ struct autowah_design {
 };
 
 
+namespace detail {
+
+    /// What a keyed envelope filter declares beside its ports: its key, or nothing.
+    template <typename S, std::size_t Ch, bool Keyed>
+    struct autowah_key {};
+
+    template <typename S, std::size_t Ch>
+    struct autowah_key<S, Ch, true> {
+        using key_port = catenae::port<S, Ch>; ///< a key a channel
+    };
+
+} // namespace detail
+
+
 /// tap.autowah~ over `Ch` interleaved channels, each with its own follower; `Keyed` takes a key
-/// for each channel after the audio, `Envelope` gives each channel's sweep after the output.
+/// for each channel as catenae's key, `Envelope` gives each channel's sweep after the output.
 template <typename S, std::size_t Ch, bool Keyed = false, bool Envelope = false>
-class autowah_stage : public catenae::one_to_one {
-    static constexpr std::size_t k_in_width  = Keyed ? 2 * Ch : Ch;
+class autowah_stage : public catenae::one_to_one, public detail::autowah_key<S, Ch, Keyed> {
     static constexpr std::size_t k_out_width = Envelope ? 2 * Ch : Ch;
 
   public:
-    using input_port                        = catenae::port<S, k_in_width>;  ///< the audio, then the keys
+    using input_port                        = catenae::port<S, Ch>;          ///< the audio
     using output_port                       = catenae::port<S, k_out_width>; ///< the audio, then the sweeps
     using workspace                         = catenae::no_workspace;         ///< nothing
     using sample_type                       = S;                             ///< its type
     using design_type                       = autowah_design<S>;             ///< what it runs
     using spec_type                         = autowah_spec;                  ///< what a design is made from
-    static constexpr bool is_in_place       = !Keyed && !Envelope;
+    static constexpr bool is_in_place       = !Envelope;
     static constexpr bool has_exact_latency = false; ///< its filter delays each frequency its own way
 
     /// One channel's memory.
@@ -257,9 +271,33 @@ class autowah_stage : public catenae::one_to_one {
         return 0.0f;
     }
 
-    /// The envelope filter over `in` into `out`.
+    /// The envelope filter over `in` into `out`, following the input.
+    template <bool B = Keyed, std::enable_if_t<!B, int> = 0>
     std::size_t run(state& st, workspace&, catenae::span<const S> in, catenae::span<S> out) const noexcept {
-        const std::size_t frames = std::min(in.size() / k_in_width, out.size() / k_out_width);
+        return run_frames(st, in, out, std::min(in.size() / Ch, out.size() / k_out_width), nullptr);
+    }
+
+    /// The same following `key`, a frame of `Ch` interleaved values for each of the input's.
+    template <bool B = Keyed, std::enable_if_t<B, int> = 0>
+    std::size_t run(state& st, workspace&, catenae::span<const S> in, catenae::span<S> out,
+                    catenae::span<const S> key) const noexcept {
+        const std::size_t frames = std::min({in.size() / Ch, out.size() / k_out_width, key.size() / Ch});
+        return run_frames(st, in, out, frames, key.data());
+    }
+
+    /// The same with the key silent.
+    template <bool B = Keyed, std::enable_if_t<B, int> = 0>
+    std::size_t run_held(state& st, workspace&, catenae::span<const S> in, catenae::span<S> out) const noexcept {
+        return run_frames(st, in, out, std::min(in.size() / Ch, out.size() / k_out_width), nullptr);
+    }
+
+  private:
+    static constexpr S k_pi = S(detail::k_pi);
+
+    // The frames, the follower tracking `key` where there is one, silence where the stage is keyed
+    // and there is none, and the input where it is not keyed.
+    std::size_t run_frames(state& st, catenae::span<const S> in, catenae::span<S> out, std::size_t frames,
+                           const S* key) const noexcept {
         follow(st);
         const bool half = m_design.rectifier == autowah_rectifier::halfwave;
         const bool band = m_design.response == autowah_response::bandpass;
@@ -267,12 +305,12 @@ class autowah_stage : public catenae::one_to_one {
             st.ramp.tick();
             const auto& v = st.ramp.current;
             for (std::size_t c = 0; c < Ch; ++c) {
-                channel& ch  = st.ch[c];
-                const S  x   = in[n * k_in_width + c];
-                const S  key = Keyed ? in[n * k_in_width + Ch + c] : x;
+                channel& ch      = st.ch[c];
+                const S  x       = in[n * Ch + c];
+                const S  tracked = followed(key, n * Ch + c, x);
 
                 // The follower: gain, rectifier, one pole at the attack's or the decay's rate.
-                const S driven = key * v[design_type::sensitivity];
+                const S driven = tracked * v[design_type::sensitivity];
                 const S rect   = half ? std::max(driven, S(0)) : std::abs(driven);
                 const S coef   = rect > ch.follower ? v[design_type::attack] : v[design_type::decay];
                 ch.follower    = anti_denormal(ch.follower + coef * (rect - ch.follower));
@@ -310,8 +348,18 @@ class autowah_stage : public catenae::one_to_one {
         return frames;
     }
 
-  private:
-    static constexpr S k_pi = S(detail::k_pi);
+    // What the follower tracks at index `i`: the key, silence where the stage is keyed and there is
+    // none, the input `x` where it is not keyed.
+    static S followed(const S* key, std::size_t i, S x) noexcept {
+        if constexpr (Keyed) {
+            return key != nullptr ? key[i] : S(0);
+        }
+        else {
+            (void)key;
+            (void)i;
+            return x;
+        }
+    }
 
     // A change of circuit jumps to the new numbers and starts the low-passes from zero.
     void follow(state& st) const noexcept {

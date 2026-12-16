@@ -34,8 +34,8 @@ through a catenae `mailbox`, and `process()` on one audio thread.
   ribbon `unit::octaves` and, with `Signal`, its key `unit::level`. A host (`host.h`) gives a
   control a value a frame in its own units (a frequency in Hz, octaves as a MIDI note), or none for
   the held form, which carries on at the last frame's value or the design's, and a new design's
-  value takes over from it. A side input (tap.autowah~'s key) is more channels of the input until
-  it moves to catenae's key.
+  value takes over from it. A side input is catenae's key (`key_port`): tap.autowah~'s, with
+  `Keyed`, which a host takes after the output and reads silent where none is given.
 - **Not yet decided in catenae, so not worked around here:** events (trial T1) and storage the
   caller supplies for a long state (T5). An object that needs one states it under "Not ported".
   The TR-808 voices' `trigger()` and the TB-303's messages are not T1: they apply before the next
