@@ -246,7 +246,8 @@ the saw chord swept through tap.svf~'s driven circuit, a tune in hiss, dry and t
 tap.nr~, the saw chord through tap.spectra~'s remap swept down and up, and the saw chord vocoded
 by a synthetic voice stepping through the vowels, and a saw line whose gate drives tap.adsr~ and
 the envelope tap.vca~, through each circuit, and plucked notes through tap.autowah~'s factory
-voicings, its fixed filter swept by hand and its driven circuit, and a melody on tap.ondes~, its
+voicings, its fixed filter swept by hand and its driven circuit, then held chords keyed by the
+808's kick, snare and hat through its key, and a melody on tap.ondes~, its
 ribbon gliding under a vibrato, alone and then through tap.metallique~ and tap.palme~, and eight
 bars of tap.808.seq~'s kick, snare and clap rows and tap.303.seq~'s line into the TB-303 voice, swung
 from the fifth bar, a second line recalled there and transposed from the seventh; in `float`
