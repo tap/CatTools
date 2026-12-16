@@ -39,7 +39,13 @@ CATTOOLS_BEGIN_NAMESPACE
 
 /// tap.spectra~'s attribute, at its default.
 struct spectra_spec {
-    double remap = 1.0; ///< output bin k takes input bin round(k remap): 0 to 16
+    double remap   = 1.0;     ///< output bin k takes input bin round(k remap): 0 to 16
+    double rate_hz = 48000.0; ///< the rate it runs at, frames per second
+
+    /// A copy with this `rate_hz`.
+    constexpr spectra_spec with_rate_hz(double value) const noexcept {
+        return catenae::with(*this, &spectra_spec::rate_hz, value);
+    }
 };
 
 
@@ -51,7 +57,7 @@ struct spectra_design {
 
     /// The design of `spec`, held to tap.spectra~'s range; `invalid_argument` where it is not
     /// finite. The rate is not read.
-    static catenae::expected<spectra_design, catenae::status> from_spec(const spectra_spec& spec, double) noexcept {
+    static catenae::expected<spectra_design, catenae::status> from_spec(const spectra_spec& spec) noexcept {
         if (!std::isfinite(spec.remap)) {
             return catenae::unexpected<catenae::status>(catenae::status::invalid_argument);
         }

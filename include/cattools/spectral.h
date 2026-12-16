@@ -9,7 +9,7 @@
 /// division (Griffin and Lim, IEEE Trans. ASSP 32(2), 1984), inside `steady`, which hands a buffer of
 /// any length back as many frames, N - 1 frames later; a frame's delay makes it N, TapTools'
 /// latency, so a host's delay compensation is the same. The operation `Op<S, Bins, Ch>` is a stage
-/// of spectra with a `design_type` that a spec makes (`Op<...>::design_type::from_spec(spec, rate)`).
+/// of spectra with a `design_type` that a spec makes (`Op<...>::design_type::from_spec(spec)`).
 ///
 /// N is a type's, from 16 to 8192 (catenae's Hann window is a constant up to there): a Max object
 /// whose size is an argument picks its type when it is made, with `with_fft_size`. A new design
@@ -128,9 +128,9 @@ class spectral_stage : public catenae::one_to_one {
     explicit spectral_stage(const design_type& design) noexcept
     : m_region(stft_type{catenae::window::hann} | op_type{design} | istft_type{catenae::window::hann}) {}
 
-    /// The stage of `spec` at `rate`, or the designer's status. Outside the audio path.
-    static catenae::expected<spectral_stage, catenae::status> from_spec(const spec_type& spec, double rate) noexcept {
-        const auto design = design_type::from_spec(spec, rate);
+    /// The stage of `spec` at its rate, or the designer's status. Outside the audio path.
+    static catenae::expected<spectral_stage, catenae::status> from_spec(const spec_type& spec) noexcept {
+        const auto design = design_type::from_spec(spec);
         if (!design) {
             return catenae::unexpected<catenae::status>(design.error());
         }

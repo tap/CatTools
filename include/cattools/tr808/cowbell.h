@@ -42,11 +42,17 @@ namespace tr808 {
 
     /// The cowbell's panel and its bends, TapTools' ranges, tap.808.cowbell~'s defaults.
     struct cowbell_spec {
-        double        level     = 1.0; ///< output level, 0 to 1 (VR5)
-        double        tuning    = 1.0; ///< bend: the bank's pitch, 1/4 to 4
-        double        tolerance = 0.0; ///< bend: the bank's per-unit spread, 0 to 1
-        std::uint64_t seed      = 1;   ///< which unit
-        double        drive     = 0.0; ///< bend: the VCA's saturation, 0 and above
+        double        level     = 1.0;     ///< output level, 0 to 1 (VR5)
+        double        tuning    = 1.0;     ///< bend: the bank's pitch, 1/4 to 4
+        double        tolerance = 0.0;     ///< bend: the bank's per-unit spread, 0 to 1
+        std::uint64_t seed      = 1;       ///< which unit
+        double        drive     = 0.0;     ///< bend: the VCA's saturation, 0 and above
+        double        rate_hz   = 48000.0; ///< the rate it runs at, frames per second
+
+        /// A copy with this `rate_hz`.
+        constexpr cowbell_spec with_rate_hz(double value) const noexcept {
+            return catenae::with(*this, &cowbell_spec::rate_hz, value);
+        }
     };
 
 
@@ -61,10 +67,9 @@ namespace tr808 {
         S             drive;                 ///< the swing VCA's
         std::size_t   practical_tail_frames; ///< 120 dB of the tail
 
-        /// The design of `spec` at `rate`, or `invalid_argument` where a number is not finite,
+        /// The design of `spec` at its rate, or `invalid_argument` where a number is not finite,
         /// `out_of_range` where the rate is not above 0. Values are held to their ranges.
-        static catenae::expected<cowbell_design, catenae::status> from_spec(const cowbell_spec& spec,
-                                                                            double              rate) noexcept;
+        static catenae::expected<cowbell_design, catenae::status> from_spec(const cowbell_spec& spec) noexcept;
     };
 
 
@@ -90,9 +95,9 @@ namespace tr808 {
         explicit constexpr cowbell(const design_type& design) noexcept
         : m_design(design) {}
 
-        /// The bell of `spec` at `rate`, or the designer's status. Outside the audio path.
-        static catenae::expected<cowbell, catenae::status> from_spec(const cowbell_spec& spec, double rate) noexcept {
-            const auto design = design_type::from_spec(spec, rate);
+        /// The bell of `spec` at its rate, or the designer's status. Outside the audio path.
+        static catenae::expected<cowbell, catenae::status> from_spec(const cowbell_spec& spec) noexcept {
+            const auto design = design_type::from_spec(spec);
             if (!design) {
                 return catenae::unexpected<catenae::status>(design.error());
             }
@@ -135,8 +140,9 @@ namespace tr808 {
 
 
     template <typename S>
-    catenae::expected<cowbell_design<S>, catenae::status> cowbell_design<S>::from_spec(const cowbell_spec& spec,
-                                                                                       double rate) noexcept {
+    catenae::expected<cowbell_design<S>, catenae::status>
+    cowbell_design<S>::from_spec(const cowbell_spec& spec) noexcept {
+        const double rate = spec.rate_hz;
         if (!all_finite(spec.level, spec.tuning, spec.tolerance, spec.drive, rate)) {
             return catenae::unexpected<catenae::status>(catenae::status::invalid_argument);
         }

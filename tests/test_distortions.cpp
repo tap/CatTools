@@ -53,7 +53,7 @@ namespace {
                                                            const std::vector<typename Stage::sample_type>& x,
                                                            std::size_t                                     buffer) {
         using sample     = typename Stage::sample_type;
-        const auto stage = Stage::from_spec(spec, k_rate);
+        const auto stage = Stage::from_spec(spec.with_rate_hz(k_rate));
         EXPECT_TRUE(stage.has_value());
         auto st = std::make_unique<typename Stage::state>();
         stage->reset(*st);
@@ -174,7 +174,7 @@ TYPED_TEST(distortion_kinds, IsAStageWhoseConfigurationIsPlainNumbers) {
     static_assert(std::is_trivially_copyable<stage>::value, "a configuration is trivially copyable");
     static_assert(std::is_trivially_copyable<typename stage::design_type>::value, "so is a design");
     static_assert(std::is_aggregate<typename stage::state>::value, "a state is an aggregate");
-    const auto s = stage::from_spec(TypeParam::at(1), k_rate);
+    const auto s = stage::from_spec(TypeParam::at(1).with_rate_hz(k_rate));
     ASSERT_TRUE(s.has_value());
     EXPECT_GT(s->latency().nominal, 0.0f);
     EXPECT_GT(s->tail_frames(), s->practical_tail_frames());
@@ -185,9 +185,10 @@ TYPED_TEST(distortion_kinds, IsAStageWhoseConfigurationIsPlainNumbers) {
 
 TYPED_TEST(distortion_kinds, RefusesANumberNotFiniteAndARateNotAboveZero) {
     using stage = typename TypeParam::stage;
-    EXPECT_EQ(stage::from_spec(TypeParam::not_finite(), k_rate).error(), catenae::status::invalid_argument);
-    EXPECT_EQ(stage::from_spec(TypeParam::at(1), 0.0).error(), catenae::status::out_of_range);
-    EXPECT_EQ(stage::from_spec(TypeParam::at(1), std::numeric_limits<double>::quiet_NaN()).error(),
+    EXPECT_EQ(stage::from_spec(TypeParam::not_finite().with_rate_hz(k_rate)).error(),
+              catenae::status::invalid_argument);
+    EXPECT_EQ(stage::from_spec(TypeParam::at(1).with_rate_hz(0.0)).error(), catenae::status::out_of_range);
+    EXPECT_EQ(stage::from_spec(TypeParam::at(1).with_rate_hz(std::numeric_limits<double>::quiet_NaN())).error(),
               catenae::status::invalid_argument);
 }
 
@@ -219,8 +220,8 @@ TYPED_TEST(distortion_kinds, SilenceInIsSilenceOut) {
 TYPED_TEST(distortion_kinds, AChangeRampsItsNumbersOverTheSmoothingTime) {
     using stage      = typename TypeParam::stage;
     using sample     = typename stage::sample_type;
-    auto       s     = stage::from_spec(TypeParam::at(0, 10.0), k_rate);
-    const auto goal  = stage::from_spec(TypeParam::at(2, 10.0), k_rate)->design();
+    auto       s     = stage::from_spec((TypeParam::at(0, 10.0)).with_rate_hz(k_rate));
+    const auto goal  = stage::from_spec((TypeParam::at(2, 10.0)).with_rate_hz(k_rate))->design();
     const auto start = s->design().numbers;
     auto       st    = std::make_unique<typename stage::state>();
     s->reset(*st);
@@ -243,13 +244,13 @@ TYPED_TEST(distortion_kinds, EveryFactorRunsAndANewOneKeepsItFinite) {
     using sample = typename stage::sample_type;
     const auto x = sine<sample>(330.0, 4000, 0.8);
     for (const int factor : {1, 2, 4, 8}) {
-        auto s  = stage::from_spec(TypeParam::at(2, 5.0, 2), k_rate);
+        auto s  = stage::from_spec((TypeParam::at(2, 5.0, 2)).with_rate_hz(k_rate));
         auto st = std::make_unique<typename stage::state>();
         s->reset(*st);
         catenae::no_workspace none{};
         std::vector<sample>   y(2000);
         s->run(*st, none, catenae::span<const sample>(x.data(), 2000), catenae::span<sample>(y));
-        s->set_design(stage::from_spec(TypeParam::at(2, 5.0, factor), k_rate)->design());
+        s->set_design(stage::from_spec((TypeParam::at(2, 5.0, factor)).with_rate_hz(k_rate))->design());
         s->run(*st, none, catenae::span<const sample>(x.data() + 2000, 2000), catenae::span<sample>(y));
         EXPECT_TRUE(std::all_of(y.begin(), y.end(), [](sample v) { return std::isfinite(v); })) << factor;
         EXPECT_GT(rms_of_last(y, 1000), 1e-3) << factor;
@@ -263,8 +264,8 @@ TYPED_TEST(distortion_kinds, TheHostsClearIsAFreshStart) {
     using host   = cattools::host<stage>;
     auto a       = std::make_unique<host>();
     auto b       = std::make_unique<host>();
-    ASSERT_TRUE(a->prepare(k_rate, TypeParam::at(2)).has_value());
-    ASSERT_TRUE(b->prepare(k_rate, TypeParam::at(2)).has_value());
+    ASSERT_TRUE(a->prepare(TypeParam::at(2).with_rate_hz(k_rate)).has_value());
+    ASSERT_TRUE(b->prepare(TypeParam::at(2).with_rate_hz(k_rate)).has_value());
     const auto          x = sine<sample>(440.0, 2048, 0.5);
     std::vector<sample> ya(1024);
     std::vector<sample> yb(1024);
@@ -281,7 +282,7 @@ TYPED_TEST(distortion_kinds, AControlThreadSetsWhileTheAudioThreadRuns) {
     using sample = typename stage::sample_type;
     using host   = cattools::host<stage>;
     auto object  = std::make_unique<host>();
-    ASSERT_TRUE(object->prepare(k_rate, TypeParam::at(0, 5.0)).has_value());
+    ASSERT_TRUE(object->prepare((TypeParam::at(0, 5.0)).with_rate_hz(k_rate)).has_value());
     std::atomic<bool>   done{false};
     std::thread         control([&] {
         for (int i = 0; i < 400; ++i) {
@@ -307,7 +308,7 @@ TYPED_TEST(distortion_kinds, AControlThreadSetsWhileTheAudioThreadRuns) {
 TYPED_TEST(distortion_kinds, ItsChannelsAreIndependent) {
     using sample           = typename TypeParam::stage::sample_type;
     using two              = typename TypeParam::template stage_of<2>;
-    auto                s  = two::from_spec(TypeParam::at(1), k_rate);
+    auto                s  = two::from_spec(TypeParam::at(1).with_rate_hz(k_rate));
     auto                st = std::make_unique<typename two::state>();
     const auto          l  = sine<sample>(200.0, 1000, 0.5);
     std::vector<sample> x(2000);
@@ -364,7 +365,7 @@ TEST(SvfDriven, PastItsThresholdItSingsWithNoInputAndItsTailIsEndless) {
     spec.resonance = 1.0;
     spec.smooth    = 0.0;
     using stage    = cattools::svf_driven_stage<float, 1>;
-    EXPECT_EQ(stage::from_spec(spec, k_rate)->tail_frames(), cattools::endless_tail);
+    EXPECT_EQ(stage::from_spec(spec.with_rate_hz(k_rate))->tail_frames(), cattools::endless_tail);
     std::vector<float> x(48000, 0.0f);
     x[0]         = 0.5f;
     const auto y = run_in_blocks<stage>(spec, x, 64);
@@ -380,7 +381,7 @@ TEST(SvfDriven, AChangeOfOrderJumpsAndItsNewSectionsStartFromZero) {
     using stage = cattools::svf_driven_stage<double, 1>;
     auto spec   = svf_kind<double>::at(1, 20.0);
     spec.order  = 2;
-    auto s      = stage::from_spec(spec, k_rate);
+    auto s      = stage::from_spec(spec.with_rate_hz(k_rate));
     auto st     = std::make_unique<stage::state>();
     s->reset(*st);
     const auto            x = sine<double>(250.0, 1000, 0.5);
@@ -388,7 +389,7 @@ TEST(SvfDriven, AChangeOfOrderJumpsAndItsNewSectionsStartFromZero) {
     catenae::no_workspace none{};
     s->run(*st, none, catenae::span<const double>(x), catenae::span<double>(y));
     spec.order = 8;
-    s->set_design(stage::from_spec(spec, k_rate)->design());
+    s->set_design(stage::from_spec(spec.with_rate_hz(k_rate))->design());
     s->run(*st, none, catenae::span<const double>(x.data(), 1), catenae::span<double>(y.data(), 1));
     EXPECT_EQ(st->ramp.current, s->design().numbers); // no ramp
     EXPECT_EQ(st->sections, 4u);

@@ -85,12 +85,18 @@ CATTOOLS_BEGIN_NAMESPACE
 
 /// The transducer's and the balance's attributes, which both diffuseurs share.
 struct diffuseur_cabinet_spec {
-    double drive      = 1.0;   ///< linear, into the transducer
-    double asymmetry  = 0.15;  ///< the moving-iron squared term, 0 to 1
-    double saturation = 0.5;   ///< the bounding saturator's; 0 is a line
-    double mix        = 100.0; ///< % of the body, equal-power
-    double level      = 1.0;   ///< linear
-    double smooth     = 20.0;  ///< ms a change of these takes
+    double drive      = 1.0;     ///< linear, into the transducer
+    double asymmetry  = 0.15;    ///< the moving-iron squared term, 0 to 1
+    double saturation = 0.5;     ///< the bounding saturator's; 0 is a line
+    double mix        = 100.0;   ///< % of the body, equal-power
+    double level      = 1.0;     ///< linear
+    double smooth     = 20.0;    ///< ms a change of these takes
+    double rate_hz    = 48000.0; ///< the rate it runs at, frames per second
+
+    /// A copy with this `rate_hz`.
+    constexpr diffuseur_cabinet_spec with_rate_hz(double value) const noexcept {
+        return catenae::with(*this, &diffuseur_cabinet_spec::rate_hz, value);
+    }
 };
 
 
@@ -100,6 +106,13 @@ struct metallique_spec : diffuseur_cabinet_spec {
     double decay      = 6.0;   ///< the fundamental's T60, s
     double tilt       = 1.0;   ///< the upper modes die this power of their ratio faster
     double brightness = 0.7;   ///< the upper modes' weight
+
+    /// A copy with this `rate_hz`.
+    constexpr metallique_spec with_rate_hz(double value) const noexcept {
+        metallique_spec copy = *this;
+        copy.rate_hz         = value;
+        return copy;
+    }
 };
 
 
@@ -117,6 +130,13 @@ struct palme_spec : diffuseur_cabinet_spec {
     double       decay   = 6.0;                     ///< the strings' T60, s
     double       damping = 4000.0;                  ///< the loops' low-pass corner, Hz
     double       detune  = 6.0;                     ///< each string's scatter, cents
+
+    /// A copy with this `rate_hz`.
+    constexpr palme_spec with_rate_hz(double value) const noexcept {
+        palme_spec copy = *this;
+        copy.rate_hz    = value;
+        return copy;
+    }
 };
 
 
@@ -141,7 +161,7 @@ struct diffuseur_cabinet {
     };
 
     /// The cabinet of `spec`; false where a number is not finite.
-    static bool from_spec(const diffuseur_cabinet_spec& spec, double rate, diffuseur_cabinet& c) noexcept;
+    static bool from_spec(const diffuseur_cabinet_spec& spec, diffuseur_cabinet& c) noexcept;
 
     /// At its numbers, the blocker empty.
     void reset(state& st) const noexcept {
@@ -225,7 +245,8 @@ namespace detail {
 
 
 template <typename S>
-bool diffuseur_cabinet<S>::from_spec(const diffuseur_cabinet_spec& spec, double rate, diffuseur_cabinet& c) noexcept {
+bool diffuseur_cabinet<S>::from_spec(const diffuseur_cabinet_spec& spec, diffuseur_cabinet& c) noexcept {
+    const double rate = spec.rate_hz;
     if (!(std::isfinite(spec.drive) && std::isfinite(spec.asymmetry) && std::isfinite(spec.saturation)
           && std::isfinite(spec.mix) && std::isfinite(spec.level) && std::isfinite(spec.smooth))) {
         return false;
@@ -259,10 +280,9 @@ struct metallique_design {
     std::array<S, modes>             weight;     ///< each doublet's half-weight, 0 past 0.45 of the rate
     std::size_t                      practical;  ///< frames to 1e-6
 
-    /// The design of `spec` at `rate`, or `invalid_argument` where a number is not finite and
+    /// The design of `spec` at its rate, or `invalid_argument` where a number is not finite and
     /// `out_of_range` where the rate is not above 0. Values are held to their ranges.
-    static catenae::expected<metallique_design, catenae::status> from_spec(const metallique_spec& spec,
-                                                                           double                 rate) noexcept;
+    static catenae::expected<metallique_design, catenae::status> from_spec(const metallique_spec& spec) noexcept;
 };
 
 
@@ -299,10 +319,9 @@ class metallique_stage : public catenae::one_to_one {
     explicit metallique_stage(const design_type& design) noexcept
     : m_design(design) {}
 
-    /// The métallique of `spec` at `rate`, or the designer's status. Outside the audio path.
-    static catenae::expected<metallique_stage, catenae::status> from_spec(const metallique_spec& spec,
-                                                                          double                 rate) noexcept {
-        const auto design = design_type::from_spec(spec, rate);
+    /// The métallique of `spec` at its rate, or the designer's status. Outside the audio path.
+    static catenae::expected<metallique_stage, catenae::status> from_spec(const metallique_spec& spec) noexcept {
+        const auto design = design_type::from_spec(spec);
         if (!design) {
             return catenae::unexpected<catenae::status>(design.error());
         }
@@ -385,12 +404,13 @@ class metallique_stage : public catenae::one_to_one {
 
 
 template <typename S>
-catenae::expected<metallique_design<S>, catenae::status> metallique_design<S>::from_spec(const metallique_spec& spec,
-                                                                                         double rate) noexcept {
+catenae::expected<metallique_design<S>, catenae::status>
+metallique_design<S>::from_spec(const metallique_spec& spec) noexcept {
+    const double      rate = spec.rate_hz;
     metallique_design d{};
     if (!(std::isfinite(spec.pitch) && std::isfinite(spec.decay) && std::isfinite(spec.tilt)
           && std::isfinite(spec.brightness) && std::isfinite(rate))
-        || !diffuseur_cabinet<S>::from_spec(spec, rate, d.cabinet)) {
+        || !diffuseur_cabinet<S>::from_spec(spec, d.cabinet)) {
         return catenae::unexpected<catenae::status>(catenae::status::invalid_argument);
     }
     if (!(rate > 0.0)) {
@@ -455,10 +475,10 @@ struct palme_design {
     std::size_t                 loop;      ///< frames of each loop in use, TapTools' at the rate
     std::size_t                 practical; ///< frames to 1e-6
 
-    /// The design of `spec` at `rate`, or `invalid_argument` where a number is not finite and
+    /// The design of `spec` at its rate, or `invalid_argument` where a number is not finite and
     /// `out_of_range` where the rate is not above 0 or its loops would be longer than
     /// `capacity` frames. Values are held to their ranges.
-    static catenae::expected<palme_design, catenae::status> from_spec(const palme_spec& spec, double rate) noexcept;
+    static catenae::expected<palme_design, catenae::status> from_spec(const palme_spec& spec) noexcept;
 };
 
 
@@ -503,9 +523,9 @@ class palme_stage : public catenae::one_to_one {
     explicit palme_stage(const design_type& design) noexcept
     : m_design(design) {}
 
-    /// The palme of `spec` at `rate`, or the designer's status. Outside the audio path.
-    static catenae::expected<palme_stage, catenae::status> from_spec(const palme_spec& spec, double rate) noexcept {
-        const auto design = design_type::from_spec(spec, rate);
+    /// The palme of `spec` at its rate, or the designer's status. Outside the audio path.
+    static catenae::expected<palme_stage, catenae::status> from_spec(const palme_spec& spec) noexcept {
+        const auto design = design_type::from_spec(spec);
         if (!design) {
             return catenae::unexpected<catenae::status>(design.error());
         }
@@ -628,12 +648,13 @@ class palme_stage : public catenae::one_to_one {
 
 
 template <typename S, std::size_t MaxRate>
-catenae::expected<palme_design<S, MaxRate>, catenae::status> palme_design<S, MaxRate>::from_spec(const palme_spec& spec,
-                                                                                                 double rate) noexcept {
+catenae::expected<palme_design<S, MaxRate>, catenae::status>
+palme_design<S, MaxRate>::from_spec(const palme_spec& spec) noexcept {
+    const double rate = spec.rate_hz;
     palme_design d{};
     if (!(std::isfinite(spec.root) && std::isfinite(spec.decay) && std::isfinite(spec.damping)
           && std::isfinite(spec.detune) && std::isfinite(rate))
-        || !diffuseur_cabinet<S>::from_spec(spec, rate, d.cabinet)) {
+        || !diffuseur_cabinet<S>::from_spec(spec, d.cabinet)) {
         return catenae::unexpected<catenae::status>(catenae::status::invalid_argument);
     }
     // TapTools buys a loop of the longest string's period and a millisecond, at least 8 frames.

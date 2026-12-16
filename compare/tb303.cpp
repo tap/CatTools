@@ -98,11 +98,11 @@ namespace cattools_compare {
                 in[2 * i]     = static_cast<S>(pat.pitch[i]);
                 in[2 * i + 1] = static_cast<S>(pat.gate[i]);
             }
-            static_cast<void>(voice->prepare(rate, spec_of(s, false)));
+            static_cast<void>(voice->prepare((spec_of(s, false)).with_rate_hz(rate)));
             bool changed = false;
             for (std::size_t at = 0; at < frames; at += k_block) {
                 if (!changed && at >= bar) {
-                    static_cast<void>(voice->set(spec_of(s, true)));
+                    static_cast<void>(voice->set(spec_of(s, true).with_rate_hz(rate)));
                     changed = true;
                 }
                 const std::size_t n = std::min(k_block, frames - at);

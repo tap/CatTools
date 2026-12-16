@@ -28,7 +28,7 @@ namespace {
     template <typename T>
     struct rig {
         explicit rig(const cattools::tb303_spec& spec)
-        : stage(*cattools::tb303<T>::from_spec(spec, k_rate))
+        : stage(*cattools::tb303<T>::from_spec(spec.with_rate_hz(k_rate)))
         , st(std::make_unique<typename cattools::tb303<T>::state>()) {
             stage.reset(*st);
         }
@@ -116,7 +116,7 @@ TYPED_TEST(tb303_formats, IsAStageWhoseConfigurationIsPlainNumbers) {
     static_assert(std::is_trivially_copyable<stage>::value, "a configuration is trivially copyable");
     static_assert(std::is_trivially_copyable<typename stage::design_type>::value, "so is a design");
     static_assert(std::is_aggregate<typename stage::state>::value, "a state is an aggregate");
-    EXPECT_GT(stage::from_spec({}, k_rate)->latency().nominal, 0.0f);
+    EXPECT_GT(stage::from_spec(typename stage::spec_type{}.with_rate_hz(k_rate))->latency().nominal, 0.0f);
 }
 
 
@@ -124,10 +124,11 @@ TYPED_TEST(tb303_formats, RefusesANumberNotFiniteAndARateNotAboveZero) {
     using stage = cattools::tb303<TypeParam>;
     cattools::tb303_spec s{};
     s.envmod = std::numeric_limits<double>::infinity();
-    EXPECT_EQ(stage::from_spec(s, k_rate).error(), catenae::status::invalid_argument);
-    EXPECT_EQ(stage::from_spec({}, -1.0).error(), catenae::status::out_of_range);
-    EXPECT_EQ(stage::from_spec({}, std::numeric_limits<double>::quiet_NaN()).error(),
-              catenae::status::invalid_argument);
+    EXPECT_EQ(stage::from_spec(s.with_rate_hz(k_rate)).error(), catenae::status::invalid_argument);
+    EXPECT_EQ(stage::from_spec(typename stage::spec_type{}.with_rate_hz(-1.0)).error(), catenae::status::out_of_range);
+    EXPECT_EQ(
+        stage::from_spec(typename stage::spec_type{}.with_rate_hz(std::numeric_limits<double>::quiet_NaN())).error(),
+        catenae::status::invalid_argument);
 }
 
 
@@ -266,7 +267,7 @@ TYPED_TEST(tb303_formats, AChangeRampsItsNumbersOverTheSmoothingTime) {
     next.cutoff         = 300.0;
     next.envmod         = 1.0;
     next.gain           = -12.0;
-    const auto goal     = *cattools::tb303_design<TypeParam>::from_spec(next, k_rate);
+    const auto goal     = *cattools::tb303_design<TypeParam>::from_spec(next.with_rate_hz(k_rate));
     ASSERT_EQ(goal.ramp_frames, 480u);
     v.stage.set_design(goal);
     v.play(45.0, 1.0, 479);
@@ -296,7 +297,7 @@ TYPED_TEST(tb303_formats, TheHostsMessagesArriveInTheirOrder) {
     using voice = cattools::tb303_voice<TypeParam>;
     auto spec   = open_voice();
     auto host   = std::make_unique<voice>();
-    ASSERT_TRUE(host->prepare(k_rate, spec).has_value());
+    ASSERT_TRUE(host->prepare(spec.with_rate_hz(k_rate)).has_value());
     rig<TypeParam> ref(spec);
 
     std::vector<TypeParam> got(1000);
@@ -333,8 +334,8 @@ TYPED_TEST(tb303_formats, PastSixteenMessagesBetweenBlocksTheOldestAreLost) {
     using voice = cattools::tb303_voice<TypeParam>;
     auto a      = std::make_unique<voice>();
     auto b      = std::make_unique<voice>();
-    ASSERT_TRUE(a->prepare(k_rate, open_voice()).has_value());
-    ASSERT_TRUE(b->prepare(k_rate, open_voice()).has_value());
+    ASSERT_TRUE(a->prepare(open_voice().with_rate_hz(k_rate)).has_value());
+    ASSERT_TRUE(b->prepare(open_voice().with_rate_hz(k_rate)).has_value());
     a->note(40.0); // lost
     for (int i = 0; i < 30; ++i) {
         a->pitch(30.0 + i);
@@ -353,7 +354,7 @@ TYPED_TEST(tb303_formats, PastSixteenMessagesBetweenBlocksTheOldestAreLost) {
 TYPED_TEST(tb303_formats, TheHostRunsFromItsSignalsAsTheStageDoes) {
     using voice = cattools::tb303_voice<TypeParam>;
     auto host   = std::make_unique<voice>();
-    ASSERT_TRUE(host->prepare(k_rate, open_voice()).has_value());
+    ASSERT_TRUE(host->prepare(open_voice().with_rate_hz(k_rate)).has_value());
     std::vector<TypeParam> in(2 * 2000);
     for (std::size_t n = 0; n < 2000; ++n) {
         in[2 * n]     = TypeParam(43);
@@ -372,7 +373,7 @@ TYPED_TEST(tb303_formats, TheHostRunsFromItsSignalsAsTheStageDoes) {
 TYPED_TEST(tb303_formats, AControlThreadPlaysWhileTheAudioThreadRuns) {
     using voice = cattools::tb303_voice<TypeParam>;
     auto host   = std::make_unique<voice>();
-    ASSERT_TRUE(host->prepare(k_rate, open_voice()).has_value());
+    ASSERT_TRUE(host->prepare(open_voice().with_rate_hz(k_rate)).has_value());
     std::atomic<bool>      done{false};
     std::thread            control([&] {
         for (int i = 0; i < 400; ++i) {

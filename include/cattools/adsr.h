@@ -74,8 +74,14 @@ struct adsr_spec {
     double     sustain   = -6.0;  ///< dB, not held to a range, as TapTools has it
     double     release   = 500.0; ///< ms, 1 to 60,000
     adsr_curve curve     = adsr_curve::analog;
-    double     threshold = 0.005; ///< the gate opens above it, 0 to 1
-    double     velocity  = 0.0;   ///< how much the gate's amplitude scales the peak, 0 to 1
+    double     threshold = 0.005;   ///< the gate opens above it, 0 to 1
+    double     velocity  = 0.0;     ///< how much the gate's amplitude scales the peak, 0 to 1
+    double     rate_hz   = 48000.0; ///< the rate it runs at, frames per second
+
+    /// A copy with this `rate_hz`.
+    constexpr adsr_spec with_rate_hz(double value) const noexcept {
+        return catenae::with(*this, &adsr_spec::rate_hz, value);
+    }
 };
 
 
@@ -101,10 +107,10 @@ struct adsr_design {
     adsr_curve  curve;           ///< which curve runs
     std::size_t tail;            ///< frames to exactly 0 from the largest level, in any curve
 
-    /// The design of `spec` at `rate`, or `invalid_argument` where a number is not finite and
+    /// The design of `spec` at its rate, or `invalid_argument` where a number is not finite and
     /// `out_of_range` where the rate is not above 0. Times, threshold and sensitivity are held
     /// to their ranges.
-    static catenae::expected<adsr_design, catenae::status> from_spec(const adsr_spec& spec, double rate) noexcept;
+    static catenae::expected<adsr_design, catenae::status> from_spec(const adsr_spec& spec) noexcept;
 };
 
 
@@ -144,9 +150,9 @@ class adsr_stage : public catenae::one_to_one {
     explicit adsr_stage(const design_type& design) noexcept
     : m_design(design) {}
 
-    /// The envelope of `spec` at `rate`, or the designer's status. Outside the audio path.
-    static catenae::expected<adsr_stage, catenae::status> from_spec(const adsr_spec& spec, double rate) noexcept {
-        const auto design = design_type::from_spec(spec, rate);
+    /// The envelope of `spec` at its rate, or the designer's status. Outside the audio path.
+    static catenae::expected<adsr_stage, catenae::status> from_spec(const adsr_spec& spec) noexcept {
+        const auto design = design_type::from_spec(spec);
         if (!design) {
             return catenae::unexpected<catenae::status>(design.error());
         }
@@ -380,8 +386,8 @@ class adsr_stage : public catenae::one_to_one {
 
 
 template <typename S>
-catenae::expected<adsr_design<S>, catenae::status> adsr_design<S>::from_spec(const adsr_spec& spec,
-                                                                             double           rate) noexcept {
+catenae::expected<adsr_design<S>, catenae::status> adsr_design<S>::from_spec(const adsr_spec& spec) noexcept {
+    const double rate      = spec.rate_hz;
     const double numbers[] = {spec.attack, spec.decay, spec.sustain, spec.release, spec.threshold, spec.velocity, rate};
     for (const double x : numbers) {
         if (!std::isfinite(x)) {

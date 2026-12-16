@@ -1,13 +1,13 @@
 /// @file host.h
 /// @brief `cattools::host<Stage>`: what a host holds for a stage written here that has a spec.
 ///
-/// The object a Max wrapper holds around one of CatTools' own stages: the rate given once to
-/// `prepare()`, the stage's spec (the object's attributes, in the host's units) set on one control
-/// thread, and the stage run a buffer at a time on one audio thread. A spec is made into a design
-/// on the control thread (`Stage::design_type::from_spec(spec, rate)`) and crosses to the audio thread
-/// through a catenae `mailbox`, newest winning, with a count of clears, so a clear posted before a
-/// later change is carried by it. Before the next frame the audio thread clears, where one was
-/// asked for, then applies the design, which the stage ramps to or jumps to as its header says.
+/// The object a Max wrapper holds around one of CatTools' own stages: the stage's spec (the
+/// object's attributes, in the host's units, and the rate, `rate_hz`) given first to `prepare()` and
+/// then set on one control thread, and the stage run a buffer at a time on one audio thread. A spec is made into a
+/// design on the control thread (`Stage::design_type::from_spec(spec)`) and crosses to the audio thread through a
+/// catenae `mailbox`, newest winning, with a count of clears, so a clear posted before a later change is carried by it.
+/// Before the next frame the audio thread clears, where one was asked for, then applies the design, which the stage
+/// ramps to or jumps to as its header says.
 ///
 /// | Contract |                                                                                   |
 /// |----------|-----------------------------------------------------------------------------------|
@@ -24,12 +24,15 @@
 #include <cstddef>
 #include <cstdint>
 #include <optional>
+#include <type_traits>
 
 #include "catenae/expected.h"
 #include "catenae/mailbox.h"
 #include "catenae/span.h"
+#include "catenae/stage_traits.h"
 #include "catenae/table_view.h"
 #include "cattools/namespace.h"
+#include "cattools/support/numbers.h"
 
 CATTOOLS_BEGIN_NAMESPACE
 
@@ -86,23 +89,25 @@ class host {
     static constexpr std::size_t channels     = Stage::input_port::channels;  ///< interleaved, in
     static constexpr std::size_t out_channels = Stage::output_port::channels; ///< interleaved, out
 
+    /// Whether the stage takes a control, a value a frame in its own sample type.
+    static constexpr bool takes_control = catenae::stage_traits<Stage>::has_controls;
+
     /// Not prepared: `process()` writes silence until `prepare()`.
     host() noexcept = default;
 
     host(const host&)            = delete;
     host& operator=(const host&) = delete;
 
-    /// The rate and the first spec, at rest; the spec, or why it was refused, in which case
+    /// The first spec, its rate with it, at rest; the spec, or why it was refused, in which case
     /// the object is not prepared. With the audio stopped.
-    catenae::expected<spec_type, status> prepare(double rate, const spec_type& first = {}) noexcept {
+    catenae::expected<spec_type, status> prepare(const spec_type& first = {}) noexcept {
         m_engine.reset();
         m_box.reset();
-        const auto design = design_type::from_spec(first, rate);
+        const auto design = design_type::from_spec(first);
         if (!design) {
             return catenae::unexpected<status>(design.error());
         }
         m_engine.emplace(*design);
-        m_rate    = rate;
         m_spec    = first;
         m_design  = *design;
         m_cleared = 0;
@@ -110,14 +115,18 @@ class host {
     }
 
     /// A new spec, from the next buffer; the spec, or why it was refused, in which case
-    /// nothing changes. On the control thread, after `prepare()`.
+    /// nothing changes. A new rate is a fresh start, as a clear is. On the control thread, after
+    /// `prepare()`.
     catenae::expected<spec_type, status> set(const spec_type& next) noexcept {
         if (!m_engine) {
             return catenae::unexpected<status>(status::unsupported);
         }
-        const auto design = design_type::from_spec(next, m_rate);
+        const auto design = design_type::from_spec(next);
         if (!design) {
             return catenae::unexpected<status>(design.error());
+        }
+        if (detail::differs(next.rate_hz, m_spec.rate_hz)) {
+            ++m_cleared;
         }
         m_spec   = next;
         m_design = *design;
@@ -130,9 +139,9 @@ class host {
         return m_spec;
     }
 
-    /// The rate `prepare()` was given.
+    /// The rate of the spec last set.
     double sample_rate() const noexcept {
-        return m_rate;
+        return m_spec.rate_hz;
     }
 
     /// At rest from the next buffer. On the control thread, after `prepare()`.
@@ -145,7 +154,8 @@ class host {
     }
 
     /// `in` into `out`, `channels` interleaved samples a frame in and `out_channels` out; the
-    /// frames written. Silence before `prepare()`. On the audio thread.
+    /// frames written. A stage that takes a control runs it held: at the last frame's value, or at
+    /// its rest. Silence before `prepare()`. On the audio thread.
     std::size_t process(catenae::span<const value_type> in, catenae::span<value_type> out) noexcept {
         const std::size_t frames = std::min(in.size() / channels, out.size() / out_channels);
         if (!m_engine) {
@@ -154,6 +164,20 @@ class host {
         }
         m_box.take([this](const host_setting<design_type>& s) { m_engine->apply(s); });
         return m_engine->run(in.first(frames * channels), out.first(frames * out_channels));
+    }
+
+    /// The same for a stage that takes one control, a value a frame in `control`: the frames
+    /// written, at most its count. On the audio thread.
+    template <bool C = takes_control, typename = std::enable_if_t<C>>
+    std::size_t process(catenae::span<const value_type> in, catenae::span<value_type> out,
+                        catenae::span<const value_type> control) noexcept {
+        const std::size_t frames = std::min(std::min(in.size() / channels, out.size() / out_channels), control.size());
+        if (!m_engine) {
+            std::fill(out.data(), out.data() + frames * out_channels, value_type(0));
+            return frames;
+        }
+        m_box.take([this](const host_setting<design_type>& s) { m_engine->apply(s); });
+        return m_engine->run(in.first(frames * channels), out.first(frames * out_channels), control.first(frames));
     }
 
   private:
@@ -177,7 +201,18 @@ class host {
 
         std::size_t run(catenae::span<const value_type> in, catenae::span<value_type> out) noexcept {
             catenae::no_workspace none{};
-            return stage.run(st, none, in, out);
+            if constexpr (takes_control) {
+                return stage.run_held(st, none, in, out);
+            }
+            else {
+                return stage.run(st, none, in, out);
+            }
+        }
+
+        std::size_t run(catenae::span<const value_type> in, catenae::span<value_type> out,
+                        catenae::span<const value_type> control) noexcept {
+            catenae::no_workspace none{};
+            return stage.run(st, none, in, out, control);
         }
 
         detail::kept_design<design_type, catenae::holds_view<Stage>::value> kept;
@@ -195,7 +230,6 @@ class host {
     spec_type                                   m_spec{};
     design_type                                 m_design{};
     std::uint32_t                               m_cleared = 0;
-    double                                      m_rate    = 0.0;
 };
 
 

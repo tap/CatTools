@@ -6,9 +6,10 @@ Guidance for Claude Code when working in this repository.
 
 **CatTools**: TapTools' objects (`tap/TapTools`, the kernels behind `tap/TapTools-Max`) on
 catenae's contracts (`tap/catenae`, pinned as `submodules/catenae`). Each object is a header
-under `include/cattools/`, namespace `cattools`, that a Max wrapper (or any host) holds: a rate
-given once to `prepare()`, parameters in the host's units set on one control thread and carried
-to the audio thread through a catenae `mailbox`, and `process()` on one audio thread.
+under `include/cattools/`, namespace `cattools`, that a Max wrapper (or any host) holds:
+parameters in the host's units, the rate among them (`rate_hz`, the last member of every spec),
+given first to `prepare()` and then set on one control thread and carried to the audio thread
+through a catenae `mailbox`, and `process()` on one audio thread.
 
 ## How to work here
 
@@ -25,14 +26,17 @@ to the audio thread through a catenae `mailbox`, and `process()` on one audio th
   `envelopes.cpp`, `autowah.cpp`, `ondes.cpp`, `step_seq.cpp`, run by `compare_with_taptools.cpp`); a `double`
   object's distance is gated, a `float` one's printed. Where it differs on purpose (a ramp's
   law, a range catenae holds), the header says so.
-- **Not yet decided in catenae, so not worked around here:** a control input at signal rate
-  (trial T2), events (T1), storage the caller supplies for a long state (T5). An object that
-  needs one states it under "Not ported". The TR-808 voices' `trigger()` and the TB-303's
-  messages are not T1: they apply before the next buffer, as a Max message does, and a note at a
-  frame within a buffer is the input signal's edge; a frame-accurate event without a signal waits
-  on T1. A control at signal rate an object cannot do without (tap.vca~'s gain) is one more
-  channel of its input, as catenae's `PLAN.md` section 13 has it until D61's control port is built.
-  A side input (tap.autowah~'s key) is more channels of the input too, until catenae decides one.
+- **catenae's controls for a value at signal rate.** A control is catenae's (D61,
+  `docs/contracts/control.md`): tap.vca~'s gain is a control of `unit::level`, and tap.svf~'s
+  cutoff, with `cutoff` a `signal`, catenae's `svf` with `svf_control::frequency`; a host gives a
+  control a value a frame, or none for the held form. The ladders', the driven svf's, tap.touche~'s
+  and tap.ondes~'s signals are not moved yet (the last two still more channels of the input), and
+  a side input (tap.autowah~'s key) is more channels of the input until it moves to catenae's key.
+- **Not yet decided in catenae, so not worked around here:** events (trial T1) and storage the
+  caller supplies for a long state (T5). An object that needs one states it under "Not ported".
+  The TR-808 voices' `trigger()` and the TB-303's messages are not T1: they apply before the next
+  buffer, as a Max message does, and a note at a frame within a buffer is the input signal's
+  edge; a frame-accurate event without a signal waits on T1.
 - **Bit for bit in `double`.** Where an object ports a kernel of its own (the 808 voices, the
   ladders, the TB-303, the driven svf, the envelope, the amplifier, the envelope filter, the
   intensity key, the triode, the voice, the diffuseurs and the step sequencers), its `double` expressions are
@@ -46,12 +50,13 @@ to the audio thread through a catenae `mailbox`, and `process()` on one audio th
   its list. A configuration is at most 512 bytes: a filter no setting changes is a constant
   (`tools/oversampling_tables.cpp` writes the oversamplers', checked on Linux by
   `tools.OversamplingTablesAreTheGeneratorsOutput`), and a design past the budget (the vocoder's
-  bands, a sequencer's pattern) is held by `design_view`, the caller keeping it, `from_spec(spec, rate, storage)` writing it,
-  and `host` keeping the copy the stage views on the audio side.
-- catenae's words (its D64): a stage's or designer's factory is `from_spec(spec, rate)`, the rate
-  given beside the spec as a Max object is given it at `prepare()`; a circuit block's or an
-  oversampler's factory over bare numbers is `build()`; what one call passes is a *buffer*, and a
-  chain's own division of it a *chunk*.
+  bands, a sequencer's pattern) is held by `design_view`, the caller keeping it,
+  `from_spec(spec, storage)` writing it, and `host` keeping the copy the stage views on the audio
+  side.
+- catenae's words (its D64): a stage's or designer's factory is `from_spec(spec)`, the rate in
+  the spec (`rate_hz`), as catenae's `async_servo_spec` holds its rate; a new rate is a fresh
+  start, as a clear is; a circuit block's or an oversampler's factory over bare numbers is
+  `build()`; what one call passes is a *buffer*, and a chain's own division of it a *chunk*.
 - A measured number is quoted with the command that reproduces it.
 - C++17, no exceptions, no RTTI, no heap; warnings are errors under catenae's own sets
   (`cattools_strict` links `catenae_test_warnings`: GCC's, Clang's `-Weverything` less its list,

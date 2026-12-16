@@ -42,7 +42,7 @@ namespace {
 
         explicit runner(const typename Stage::spec_type& spec)
         : design(std::make_unique<typename Stage::design_type>())
-        , stage(*Stage::from_spec(spec, k_rate, *design))
+        , stage(*Stage::from_spec(spec.with_rate_hz(k_rate), *design))
         , st(std::make_unique<typename Stage::state>()) {
             stage.reset(*st);
         }
@@ -59,7 +59,7 @@ namespace {
         }
 
         void set(const typename Stage::spec_type& spec) {
-            *design = *Stage::design_type::from_spec(spec, k_rate);
+            *design = *Stage::design_type::from_spec(spec.with_rate_hz(k_rate));
             stage.set_design(*design);
         }
 
@@ -123,15 +123,17 @@ TYPED_TEST(step_seq_formats, MakeRefusesANumberNotFiniteAndARateNotAboveZero) {
     auto                       n_design = std::make_unique<typename note::design_type>();
     cattools::trigger_row_spec t{};
     t.steps[5].velocity = std::numeric_limits<double>::quiet_NaN();
-    EXPECT_EQ(trig::from_spec(t, k_rate, *t_design).error(), catenae::status::invalid_argument);
+    EXPECT_EQ(trig::from_spec(t.with_rate_hz(k_rate), *t_design).error(), catenae::status::invalid_argument);
     cattools::note_row_spec n{};
     n.swing = std::numeric_limits<double>::infinity();
-    EXPECT_EQ(note::from_spec(n, k_rate, *n_design).error(), catenae::status::invalid_argument);
+    EXPECT_EQ(note::from_spec(n.with_rate_hz(k_rate), *n_design).error(), catenae::status::invalid_argument);
     n                 = {};
     n.steps[63].pitch = std::numeric_limits<double>::quiet_NaN();
-    EXPECT_EQ(note::from_spec(n, k_rate, *n_design).error(), catenae::status::invalid_argument);
-    EXPECT_EQ(trig::from_spec({}, 0.0, *t_design).error(), catenae::status::out_of_range);
-    EXPECT_EQ(note::from_spec({}, -1.0, *n_design).error(), catenae::status::out_of_range);
+    EXPECT_EQ(note::from_spec(n.with_rate_hz(k_rate), *n_design).error(), catenae::status::invalid_argument);
+    EXPECT_EQ(trig::from_spec(typename trig::spec_type{}.with_rate_hz(0.0), *t_design).error(),
+              catenae::status::out_of_range);
+    EXPECT_EQ(note::from_spec(typename note::spec_type{}.with_rate_hz(-1.0), *n_design).error(),
+              catenae::status::out_of_range);
 }
 
 
@@ -313,8 +315,8 @@ TYPED_TEST(step_seq_formats, TheHostsClearIsAFreshStartAndAControlThreadSetsWhil
     for (std::size_t i = 0; i < 16; i += 3) {
         s.steps[i] = {40.0 + static_cast<double>(i), true, i % 2 == 0, i % 4 == 0};
     }
-    ASSERT_TRUE(a->prepare(k_rate, s).has_value());
-    ASSERT_TRUE(b->prepare(k_rate, s).has_value());
+    ASSERT_TRUE(a->prepare(s.with_rate_hz(k_rate)).has_value());
+    ASSERT_TRUE(b->prepare(s.with_rate_hz(k_rate)).has_value());
     const auto             p = phasor<TypeParam>(2048, 2048);
     std::vector<TypeParam> ya(4096);
     std::vector<TypeParam> yb(4096);

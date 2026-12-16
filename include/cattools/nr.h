@@ -42,8 +42,14 @@ CATTOOLS_BEGIN_NAMESPACE
 
 /// tap.nr~'s attributes, at its defaults.
 struct nr_spec {
-    double threshold = 0.01; ///< a bin below this amplitude is attenuated: 0 to 1, 0 passes all
-    double slope     = 2.0;  ///< the knee: 0 passes all, higher toward a hard gate; 0 to 64
+    double threshold = 0.01;    ///< a bin below this amplitude is attenuated: 0 to 1, 0 passes all
+    double slope     = 2.0;     ///< the knee: 0 passes all, higher toward a hard gate; 0 to 64
+    double rate_hz   = 48000.0; ///< the rate it runs at, frames per second
+
+    /// A copy with this `rate_hz`.
+    constexpr nr_spec with_rate_hz(double value) const noexcept {
+        return catenae::with(*this, &nr_spec::rate_hz, value);
+    }
 };
 
 
@@ -57,7 +63,7 @@ struct nr_design {
 
     /// The design of `spec`, its numbers held to tap.nr~'s ranges; `invalid_argument` where one
     /// is not finite. The rate is not read.
-    static catenae::expected<nr_design, catenae::status> from_spec(const nr_spec& spec, double) noexcept {
+    static catenae::expected<nr_design, catenae::status> from_spec(const nr_spec& spec) noexcept {
         if (!(std::isfinite(spec.threshold) && std::isfinite(spec.slope))) {
             return catenae::unexpected<catenae::status>(catenae::status::invalid_argument);
         }

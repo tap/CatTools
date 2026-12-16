@@ -51,12 +51,18 @@ namespace tr808 {
 
     /// The hi-hat's panel and its bends, TapTools' ranges, tap.808.hat~'s defaults.
     struct hat_spec {
-        double        decay        = 0.5; ///< the open hat's length, 0 to 1 (VR3)
-        double        closed_level = 1.0; ///< the closed hat's level, 0 to 1
-        double        open_level   = 1.0; ///< the open hat's level, 0 to 1
-        double        tuning       = 1.0; ///< bend: the bank's pitch, 1/4 to 4
-        double        tolerance    = 0.0; ///< bend: the bank's per-unit spread, 0 to 1
-        std::uint64_t seed         = 1;   ///< which unit
+        double        decay        = 0.5;     ///< the open hat's length, 0 to 1 (VR3)
+        double        closed_level = 1.0;     ///< the closed hat's level, 0 to 1
+        double        open_level   = 1.0;     ///< the open hat's level, 0 to 1
+        double        tuning       = 1.0;     ///< bend: the bank's pitch, 1/4 to 4
+        double        tolerance    = 0.0;     ///< bend: the bank's per-unit spread, 0 to 1
+        std::uint64_t seed         = 1;       ///< which unit
+        double        rate_hz      = 48000.0; ///< the rate it runs at, frames per second
+
+        /// A copy with this `rate_hz`.
+        constexpr hat_spec with_rate_hz(double value) const noexcept {
+            return catenae::with(*this, &hat_spec::rate_hz, value);
+        }
     };
 
 
@@ -75,9 +81,9 @@ namespace tr808 {
         S              open_level;            ///< the open hat's
         std::size_t    practical_tail_frames; ///< 120 dB of the open hat
 
-        /// The design of `spec` at `rate`, or `invalid_argument` where a number is not finite,
+        /// The design of `spec` at its rate, or `invalid_argument` where a number is not finite,
         /// `out_of_range` where the rate is not above 0. Values are held to their ranges.
-        static catenae::expected<hat_design, catenae::status> from_spec(const hat_spec& spec, double rate) noexcept;
+        static catenae::expected<hat_design, catenae::status> from_spec(const hat_spec& spec) noexcept;
     };
 
 
@@ -105,9 +111,9 @@ namespace tr808 {
         explicit constexpr hat(const design_type& design) noexcept
         : m_design(design) {}
 
-        /// The hat of `spec` at `rate`, or the designer's status. Outside the audio path.
-        static catenae::expected<hat, catenae::status> from_spec(const hat_spec& spec, double rate) noexcept {
-            const auto design = design_type::from_spec(spec, rate);
+        /// The hat of `spec` at its rate, or the designer's status. Outside the audio path.
+        static catenae::expected<hat, catenae::status> from_spec(const hat_spec& spec) noexcept {
+            const auto design = design_type::from_spec(spec);
             if (!design) {
                 return catenae::unexpected<catenae::status>(design.error());
             }
@@ -166,8 +172,8 @@ namespace tr808 {
 
 
     template <typename S>
-    catenae::expected<hat_design<S>, catenae::status> hat_design<S>::from_spec(const hat_spec& spec,
-                                                                               double          rate) noexcept {
+    catenae::expected<hat_design<S>, catenae::status> hat_design<S>::from_spec(const hat_spec& spec) noexcept {
+        const double rate = spec.rate_hz;
         if (!all_finite(spec.decay, spec.closed_level, spec.open_level, spec.tuning, spec.tolerance, rate)) {
             return catenae::unexpected<catenae::status>(catenae::status::invalid_argument);
         }

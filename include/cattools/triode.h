@@ -165,6 +165,12 @@ struct triode_spec {
     double       drive    = 1.0;                       ///< peak grid volts for a full-scale input
     double       highpass = 20.0;                      ///< the coupling's corner, Hz
     double       lowpass  = 12000.0;                   ///< the plate's pole, Hz
+    double       rate_hz  = 48000.0;                   ///< the rate it runs at, frames per second
+
+    /// A copy with this `rate_hz`.
+    constexpr triode_spec with_rate_hz(double value) const noexcept {
+        return catenae::with(*this, &triode_spec::rate_hz, value);
+    }
 };
 
 
@@ -177,9 +183,9 @@ struct triode_design {
     S                      a_lp;  ///< the low-pass's
     std::size_t            tail;  ///< frames to let go of a full-scale input
 
-    /// The design of `spec` at `rate`, or `invalid_argument` where a number is not finite and
+    /// The design of `spec` at its rate, or `invalid_argument` where a number is not finite and
     /// `out_of_range` where the rate is not above 0. The drive is held to its range.
-    static catenae::expected<triode_design, catenae::status> from_spec(const triode_spec& spec, double rate) noexcept;
+    static catenae::expected<triode_design, catenae::status> from_spec(const triode_spec& spec) noexcept;
 };
 
 
@@ -224,9 +230,9 @@ class triode_stage : public catenae::one_to_one {
     explicit triode_stage(const design_type& design) noexcept
     : m_design(design) {}
 
-    /// The stage of `spec` at `rate`, or the designer's status. Outside the audio path.
-    static catenae::expected<triode_stage, catenae::status> from_spec(const triode_spec& spec, double rate) noexcept {
-        const auto design = design_type::from_spec(spec, rate);
+    /// The stage of `spec` at its rate, or the designer's status. Outside the audio path.
+    static catenae::expected<triode_stage, catenae::status> from_spec(const triode_spec& spec) noexcept {
+        const auto design = design_type::from_spec(spec);
         if (!design) {
             return catenae::unexpected<catenae::status>(design.error());
         }
@@ -375,8 +381,8 @@ const triode_curve<S>& triode_curve<S>::of(triode_tube tube, triode_point point)
 
 
 template <typename S>
-catenae::expected<triode_design<S>, catenae::status> triode_design<S>::from_spec(const triode_spec& spec,
-                                                                                 double             rate) noexcept {
+catenae::expected<triode_design<S>, catenae::status> triode_design<S>::from_spec(const triode_spec& spec) noexcept {
+    const double rate = spec.rate_hz;
     if (!(std::isfinite(spec.drive) && std::isfinite(spec.highpass) && std::isfinite(spec.lowpass)
           && std::isfinite(rate))) {
         return catenae::unexpected<catenae::status>(catenae::status::invalid_argument);

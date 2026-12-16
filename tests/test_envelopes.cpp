@@ -34,7 +34,7 @@ namespace {
                                                            const std::vector<typename Stage::sample_type>& x,
                                                            std::size_t                                     buffer) {
         using sample     = typename Stage::sample_type;
-        const auto stage = Stage::from_spec(spec, k_rate);
+        const auto stage = Stage::from_spec(spec.with_rate_hz(k_rate));
         EXPECT_TRUE(stage.has_value());
         auto st = std::make_unique<typename Stage::state>();
         stage->reset(*st);
@@ -113,14 +113,14 @@ TYPED_TEST(adsr_formats, RefusesANumberNotFiniteAndHoldsItsRanges) {
     const double        nan = std::numeric_limits<double>::quiet_NaN();
     cattools::adsr_spec bad{};
     bad.sustain = nan;
-    EXPECT_EQ(stage::from_spec(bad, k_rate).error(), catenae::status::invalid_argument);
-    EXPECT_EQ(stage::from_spec({}, 0.0).error(), catenae::status::out_of_range);
+    EXPECT_EQ(stage::from_spec(bad.with_rate_hz(k_rate)).error(), catenae::status::invalid_argument);
+    EXPECT_EQ(stage::from_spec(typename stage::spec_type{}.with_rate_hz(0.0)).error(), catenae::status::out_of_range);
     cattools::adsr_spec wide{};
     wide.attack    = 0.01;
     wide.release   = 1e9;
     wide.threshold = 4.0;
     wide.velocity  = -1.0;
-    const auto s   = stage::from_spec(wide, k_rate);
+    const auto s   = stage::from_spec(wide.with_rate_hz(k_rate));
     ASSERT_TRUE(s.has_value());
     EXPECT_EQ(s->design().attack_step, static_cast<TypeParam>(1.0 / 48.0)); // 1 ms
     EXPECT_EQ(s->design().release_step, static_cast<TypeParam>(1.0 / (60.0 * k_rate)));
@@ -167,7 +167,7 @@ TYPED_TEST(adsr_formats, EveryCurveReleasesToExactlyZeroWithinItsTail) {
         spec.release     = 300.0;
         spec.velocity    = 1.0;
         spec.curve       = curve;
-        const auto stage = cattools::adsr_stage<TypeParam, 1>::from_spec(spec, k_rate);
+        const auto stage = cattools::adsr_stage<TypeParam, 1>::from_spec(spec.with_rate_hz(k_rate));
         ASSERT_TRUE(stage.has_value());
         const std::size_t tail = stage->tail_frames();
         const auto        g    = gate<TypeParam>(4800 + tail + 10, 0, 4800, 2.0);
@@ -264,7 +264,7 @@ TYPED_TEST(adsr_formats, AnyBlockingGivesTheSameSamplesAndChannelsAreIndependent
 TYPED_TEST(adsr_formats, TheHostsClearIsSilenceAndAControlThreadSetsWhileAudioRuns) {
     using host = cattools::adsr<TypeParam>;
     auto a     = std::make_unique<host>();
-    ASSERT_TRUE(a->prepare(k_rate).has_value());
+    ASSERT_TRUE(a->prepare(cattools::adsr_spec{}.with_rate_hz(k_rate)).has_value());
     const auto             g = gate<TypeParam>(256, 0, 256);
     std::vector<TypeParam> y(256);
     a->process(catenae::span<const TypeParam>(g), catenae::span<TypeParam>(y));
@@ -304,15 +304,28 @@ TYPED_TEST(adsr_formats, TheHostsClearIsSilenceAndAControlThreadSetsWhileAudioRu
 
 namespace {
 
-    /// Audio `x` and a gain `g` a frame, interleaved as the stage takes them.
-    template <typename T>
-    std::vector<T> with_gain(const std::vector<T>& x, const std::vector<T>& g) {
-        std::vector<T> out(2 * x.size());
-        for (std::size_t n = 0; n < x.size(); ++n) {
-            out[2 * n]     = x[n];
-            out[2 * n + 1] = g[n];
+    /// `x` (`Ch` channels interleaved) through an amplifier of `spec`, from rest, its gain `g` a
+    /// frame, in buffers of `buffer` frames.
+    template <typename Stage>
+    std::vector<typename Stage::sample_type>
+    amplified(const cattools::vca_spec& spec, const std::vector<typename Stage::sample_type>& x,
+              const std::vector<typename Stage::sample_type>& g, std::size_t buffer) {
+        using sample                = typename Stage::sample_type;
+        constexpr std::size_t ch    = Stage::input_port::channels;
+        const auto            stage = Stage::from_spec(spec.with_rate_hz(k_rate));
+        EXPECT_TRUE(stage.has_value());
+        auto st = std::make_unique<typename Stage::state>();
+        stage->reset(*st);
+        catenae::no_workspace none{};
+        const std::size_t     frames = x.size() / ch;
+        std::vector<sample>   y(frames * ch);
+        for (std::size_t at = 0; at < frames; at += buffer) {
+            const std::size_t n = std::min(buffer, frames - at);
+            stage->run(*st, none, catenae::span<const sample>(x.data() + at * ch, n * ch),
+                       catenae::span<sample>(y.data() + at * ch, n * ch),
+                       catenae::span<const sample>(g.data() + at, n));
         }
-        return out;
+        return y;
     }
 
 
@@ -337,10 +350,15 @@ namespace {
 } // namespace
 
 
-TYPED_TEST(vca_formats, IsAStageOfTheAudioAndAGainInAndTheAudioOut) {
+TYPED_TEST(vca_formats, IsAStageOfTheAudioWhoseGainIsAControlOfLevel) {
     using stage = cattools::vca_stage<TypeParam, 2>;
     static_assert(catenae::is_stage<stage>::value, "a stage");
-    static_assert(stage::input_port::channels == 3 && stage::output_port::channels == 2, "the audio, then the gain");
+    static_assert(stage::input_port::channels == 2 && stage::output_port::channels == 2, "the audio in and out");
+    static_assert(
+        std::is_same<typename catenae::stage_traits<stage>::controls,
+                     catenae::control_list<
+                         catenae::control_at<stage, catenae::control_port<TypeParam, catenae::unit::level>>>>::value,
+        "the gain, a control of level");
     static_assert(std::is_trivially_copyable<stage>::value, "a configuration is trivially copyable");
     static_assert(std::is_aggregate<typename stage::state>::value, "a state is an aggregate");
 }
@@ -350,21 +368,21 @@ TYPED_TEST(vca_formats, RefusesANumberNotFiniteAndHoldsItsRanges) {
     using stage = cattools::vca_stage<TypeParam, 1>;
     cattools::vca_spec bad{};
     bad.drive = std::numeric_limits<double>::infinity();
-    EXPECT_EQ(stage::from_spec(bad, k_rate).error(), catenae::status::invalid_argument);
-    EXPECT_EQ(stage::from_spec({}, -1.0).error(), catenae::status::out_of_range);
+    EXPECT_EQ(stage::from_spec(bad.with_rate_hz(k_rate)).error(), catenae::status::invalid_argument);
+    EXPECT_EQ(stage::from_spec(typename stage::spec_type{}.with_rate_hz(-1.0)).error(), catenae::status::out_of_range);
     cattools::vca_spec wide{};
     wide.drive = 100.0;
     wide.bias  = -9.0;
-    EXPECT_EQ(stage::from_spec(wide, k_rate)->design().drive, TypeParam(12));
-    EXPECT_EQ(stage::from_spec(wide, k_rate)->design().bias, TypeParam(-2));
+    EXPECT_EQ(stage::from_spec(wide.with_rate_hz(k_rate))->design().drive, TypeParam(12));
+    EXPECT_EQ(stage::from_spec(wide.with_rate_hz(k_rate))->design().bias, TypeParam(-2));
 }
 
 
 TYPED_TEST(vca_formats, TheCleanCircuitIsTheProductBitForBit) {
     const auto x = noise<TypeParam>(2048, 1.0);
     const auto g = sine<TypeParam>(3.0, 2048, 2.0);
-    const auto y = run_in_blocks<cattools::vca_stage<TypeParam, 1>>(circuit<TypeParam>(cattools::vca_circuit::clean),
-                                                                    with_gain(x, g), 64);
+    const auto y =
+        amplified<cattools::vca_stage<TypeParam, 1>>(circuit<TypeParam>(cattools::vca_circuit::clean), x, g, 64);
     for (std::size_t n = 0; n < x.size(); ++n) {
         ASSERT_EQ(y[n], x[n] * g[n]);
     }
@@ -373,7 +391,7 @@ TYPED_TEST(vca_formats, TheCleanCircuitIsTheProductBitForBit) {
 
 TYPED_TEST(vca_formats, TheWarmStageIsUnityAtZeroAndExactlyZeroAtRest) {
     using stage      = cattools::vca_stage<TypeParam, 1>;
-    const auto s     = stage::from_spec(circuit<TypeParam>(cattools::vca_circuit::warm), k_rate);
+    const auto s     = stage::from_spec(circuit<TypeParam>(cattools::vca_circuit::warm).with_rate_hz(k_rate));
     const auto slope = static_cast<double>(s->shape(TypeParam(1e-4))) / 1e-4;
     EXPECT_NEAR(slope, 1.0, 1e-3);
     EXPECT_EQ(s->shape(TypeParam(0)), TypeParam(0));
@@ -395,18 +413,18 @@ TYPED_TEST(vca_formats, TheWarmCouplingTakesOutTheDcTheBiasLeaves) {
         }
         return sum / 48000.0;
     };
-    const auto coupled = run_in_blocks<cattools::vca_stage<TypeParam, 1>>(
-        circuit<TypeParam>(cattools::vca_circuit::warm), with_gain(x, g), 64);
-    const auto bare = run_in_blocks<cattools::vca_stage<TypeParam, 1>>(
-        circuit<TypeParam>(cattools::vca_circuit::warm, false), with_gain(x, g), 64);
+    const auto coupled =
+        amplified<cattools::vca_stage<TypeParam, 1>>(circuit<TypeParam>(cattools::vca_circuit::warm), x, g, 64);
+    const auto bare =
+        amplified<cattools::vca_stage<TypeParam, 1>>(circuit<TypeParam>(cattools::vca_circuit::warm, false), x, g, 64);
     EXPECT_GT(std::abs(mean_of_last(bare)), 0.01);
     EXPECT_LT(std::abs(mean_of_last(coupled)), 1e-4);
 }
 
 
 TYPED_TEST(vca_formats, TheSwingStageIsOddAndCompresses) {
-    const auto s =
-        cattools::vca_stage<TypeParam, 1>::from_spec(circuit<TypeParam>(cattools::vca_circuit::swing), k_rate);
+    const auto s = cattools::vca_stage<TypeParam, 1>::from_spec(
+        circuit<TypeParam>(cattools::vca_circuit::swing).with_rate_hz(k_rate));
     for (const double v : {0.1, 0.5, 1.0, 3.0}) {
         EXPECT_EQ(s->shape(TypeParam(-v)), -s->shape(TypeParam(v)));
     }
@@ -416,8 +434,8 @@ TYPED_TEST(vca_formats, TheSwingStageIsOddAndCompresses) {
 
 
 TYPED_TEST(vca_formats, TheWarmCouplingFallsToExactlyZeroWithinItsTail) {
-    const auto stage =
-        cattools::vca_stage<TypeParam, 1>::from_spec(circuit<TypeParam>(cattools::vca_circuit::warm), k_rate);
+    const auto stage = cattools::vca_stage<TypeParam, 1>::from_spec(
+        circuit<TypeParam>(cattools::vca_circuit::warm).with_rate_hz(k_rate));
     const std::size_t      tail = stage->tail_frames();
     const std::size_t      loud = 4800;
     std::vector<TypeParam> x(loud + tail + 8, TypeParam(0));
@@ -426,44 +444,46 @@ TYPED_TEST(vca_formats, TheWarmCouplingFallsToExactlyZeroWithinItsTail) {
         x[n] = TypeParam(1);
         g[n] = TypeParam(12); // the largest positive output, held
     }
-    const auto y = run_in_blocks<cattools::vca_stage<TypeParam, 1>>(circuit<TypeParam>(cattools::vca_circuit::warm),
-                                                                    with_gain(x, g), 64);
+    const auto y =
+        amplified<cattools::vca_stage<TypeParam, 1>>(circuit<TypeParam>(cattools::vca_circuit::warm), x, g, 64);
     EXPECT_NE(y[loud], TypeParam(0));
     EXPECT_EQ(y[loud + tail - 1], TypeParam(0));
-    EXPECT_EQ((cattools::vca_stage<TypeParam, 1>::from_spec({}, k_rate)->tail_frames()), 0u); // clean
+    EXPECT_EQ((cattools::vca_stage<TypeParam, 1>::from_spec(cattools::vca_spec{}.with_rate_hz(k_rate))->tail_frames()),
+              0u); // clean
 }
 
 
-TYPED_TEST(vca_formats, OneGainDrivesEveryChannelAndAnyBlockingGivesTheSameSamples) {
+TYPED_TEST(vca_formats, OneGainDrivesEveryChannelAndAnySplitGivesTheSameSamples) {
     const std::size_t      frames = 4096;
     const auto             a      = noise<TypeParam>(frames, 0.8);
     const auto             b      = sine<TypeParam>(440.0, frames, 0.7);
     const auto             g      = sine<TypeParam>(5.0, frames, 2.5);
-    std::vector<TypeParam> three(3 * frames);
+    std::vector<TypeParam> two(2 * frames);
     for (std::size_t n = 0; n < frames; ++n) {
-        three[3 * n]     = a[n];
-        three[3 * n + 1] = b[n];
-        three[3 * n + 2] = g[n];
+        two[2 * n]     = a[n];
+        two[2 * n + 1] = b[n];
     }
     for (int c = 0; c < 3; ++c) {
         const auto spec  = circuit<TypeParam>(static_cast<cattools::vca_circuit>(c));
-        const auto left  = run_in_blocks<cattools::vca_stage<TypeParam, 1>>(spec, with_gain(a, g), 64);
-        const auto right = run_in_blocks<cattools::vca_stage<TypeParam, 1>>(spec, with_gain(b, g), 64);
-        const auto both  = run_in_blocks<cattools::vca_stage<TypeParam, 2>>(spec, three, 64);
+        const auto left  = amplified<cattools::vca_stage<TypeParam, 1>>(spec, a, g, 64);
+        const auto right = amplified<cattools::vca_stage<TypeParam, 1>>(spec, b, g, 64);
+        const auto both  = amplified<cattools::vca_stage<TypeParam, 2>>(spec, two, g, 64);
         for (std::size_t n = 0; n < frames; ++n) {
             ASSERT_EQ(both[2 * n], left[n]);
             ASSERT_EQ(both[2 * n + 1], right[n]);
         }
-        EXPECT_EQ((run_in_blocks<cattools::vca_stage<TypeParam, 1>>(spec, with_gain(a, g), 1)), left);
-        EXPECT_EQ((run_in_blocks<cattools::vca_stage<TypeParam, 1>>(spec, with_gain(a, g), 333)), left);
+        EXPECT_EQ((amplified<cattools::vca_stage<TypeParam, 1>>(spec, a, g, 1)), left);
+        EXPECT_EQ((amplified<cattools::vca_stage<TypeParam, 1>>(spec, a, g, 333)), left);
     }
 }
 
 
 TYPED_TEST(vca_formats, TheFloatWarmCurveIsTheDoubleOneWithinItsRounding) {
-    const auto f     = cattools::vca_stage<float, 1>::from_spec(circuit<float>(cattools::vca_circuit::warm), k_rate);
-    const auto d     = cattools::vca_stage<double, 1>::from_spec(circuit<double>(cattools::vca_circuit::warm), k_rate);
-    double     worst = 0.0;
+    const auto f =
+        cattools::vca_stage<float, 1>::from_spec(circuit<float>(cattools::vca_circuit::warm).with_rate_hz(k_rate));
+    const auto d =
+        cattools::vca_stage<double, 1>::from_spec(circuit<double>(cattools::vca_circuit::warm).with_rate_hz(k_rate));
+    double worst = 0.0;
     for (int i = -3000; i <= 3000; ++i) {
         const double v = i / 1000.0;
         worst          = std::max(worst, std::abs(static_cast<double>(f->shape(static_cast<float>(v))) - d->shape(v)));
@@ -478,17 +498,27 @@ TYPED_TEST(vca_formats, TheHostsClearIsAFreshStartAndAControlThreadSetsWhileAudi
     auto       b    = std::make_unique<host>();
     const auto x    = noise<TypeParam>(2048, 0.9);
     const auto g    = sine<TypeParam>(2.0, 2048, 3.0);
-    const auto in   = with_gain(x, g);
     const auto warm = circuit<TypeParam>(cattools::vca_circuit::warm);
-    ASSERT_TRUE(a->prepare(k_rate, warm).has_value());
-    ASSERT_TRUE(b->prepare(k_rate, warm).has_value());
+    ASSERT_TRUE(a->prepare(warm.with_rate_hz(k_rate)).has_value());
+    ASSERT_TRUE(b->prepare(warm.with_rate_hz(k_rate)).has_value());
     std::vector<TypeParam> ya(1024);
     std::vector<TypeParam> yb(1024);
-    a->process(catenae::span<const TypeParam>(in.data(), 2048), catenae::span<TypeParam>(ya));
+    const auto first  = [&](const std::vector<TypeParam>& v) { return catenae::span<const TypeParam>(v.data(), 1024); };
+    const auto second = [&](const std::vector<TypeParam>& v) {
+        return catenae::span<const TypeParam>(v.data() + 1024, 1024);
+    };
+    a->process(first(x), catenae::span<TypeParam>(ya), first(g));
     a->clear();
-    a->process(catenae::span<const TypeParam>(in.data() + 2048, 2048), catenae::span<TypeParam>(ya));
-    b->process(catenae::span<const TypeParam>(in.data() + 2048, 2048), catenae::span<TypeParam>(yb));
+    a->process(second(x), catenae::span<TypeParam>(ya), second(g));
+    b->process(second(x), catenae::span<TypeParam>(yb), second(g));
     EXPECT_EQ(ya, yb);
+
+    // With no gain signal, the gain is held: 1 from rest, as a clean multiply by 1 gives.
+    auto c = std::make_unique<host>();
+    ASSERT_TRUE(c->prepare(cattools::vca_spec{}.with_rate_hz(k_rate)).has_value());
+    std::vector<TypeParam> yc(1024);
+    c->process(first(x), catenae::span<TypeParam>(yc));
+    EXPECT_TRUE(std::equal(yc.begin(), yc.end(), x.begin()));
 
     std::atomic<bool>      done{false};
     std::thread            control([&] {
@@ -507,7 +537,8 @@ TYPED_TEST(vca_formats, TheHostsClearIsAFreshStartAndAControlThreadSetsWhileAudi
     std::vector<TypeParam> w(64);
     bool                   finite = true;
     while (!done) {
-        a->process(catenae::span<const TypeParam>(in.data(), 128), catenae::span<TypeParam>(w));
+        a->process(catenae::span<const TypeParam>(x.data(), 64), catenae::span<TypeParam>(w),
+                   catenae::span<const TypeParam>(g.data(), 64));
         finite = finite && std::all_of(w.begin(), w.end(), [](TypeParam v) { return std::isfinite(v); });
     }
     control.join();

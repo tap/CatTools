@@ -41,12 +41,18 @@ namespace tr808 {
 
     /// The cymbal's panel and its bends, TapTools' ranges, tap.808.cymbal~'s defaults.
     struct cymbal_spec {
-        double        tone      = 0.5; ///< strike against body, 0 (body) to 1 (strike) (VR4)
-        double        decay     = 0.5; ///< the ring's length, 0 to 1 (VR2)
-        double        level     = 1.0; ///< output level, 0 to 1
-        double        tuning    = 1.0; ///< bend: the bank's pitch, 1/4 to 4
-        double        tolerance = 0.0; ///< bend: the bank's per-unit spread, 0 to 1
-        std::uint64_t seed      = 1;   ///< which unit
+        double        tone      = 0.5;     ///< strike against body, 0 (body) to 1 (strike) (VR4)
+        double        decay     = 0.5;     ///< the ring's length, 0 to 1 (VR2)
+        double        level     = 1.0;     ///< output level, 0 to 1
+        double        tuning    = 1.0;     ///< bend: the bank's pitch, 1/4 to 4
+        double        tolerance = 0.0;     ///< bend: the bank's per-unit spread, 0 to 1
+        std::uint64_t seed      = 1;       ///< which unit
+        double        rate_hz   = 48000.0; ///< the rate it runs at, frames per second
+
+        /// A copy with this `rate_hz`.
+        constexpr cymbal_spec with_rate_hz(double value) const noexcept {
+            return catenae::with(*this, &cymbal_spec::rate_hz, value);
+        }
     };
 
 
@@ -64,10 +70,9 @@ namespace tr808 {
         S              level;                 ///< the level knob
         std::size_t    practical_tail_frames; ///< 120 dB of the ring
 
-        /// The design of `spec` at `rate`, or `invalid_argument` where a number is not finite,
+        /// The design of `spec` at its rate, or `invalid_argument` where a number is not finite,
         /// `out_of_range` where the rate is not above 0. Values are held to their ranges.
-        static catenae::expected<cymbal_design, catenae::status> from_spec(const cymbal_spec& spec,
-                                                                           double             rate) noexcept;
+        static catenae::expected<cymbal_design, catenae::status> from_spec(const cymbal_spec& spec) noexcept;
     };
 
 
@@ -96,9 +101,9 @@ namespace tr808 {
         explicit constexpr cymbal(const design_type& design) noexcept
         : m_design(design) {}
 
-        /// The cymbal of `spec` at `rate`, or the designer's status. Outside the audio path.
-        static catenae::expected<cymbal, catenae::status> from_spec(const cymbal_spec& spec, double rate) noexcept {
-            const auto design = design_type::from_spec(spec, rate);
+        /// The cymbal of `spec` at its rate, or the designer's status. Outside the audio path.
+        static catenae::expected<cymbal, catenae::status> from_spec(const cymbal_spec& spec) noexcept {
+            const auto design = design_type::from_spec(spec);
             if (!design) {
                 return catenae::unexpected<catenae::status>(design.error());
             }
@@ -146,8 +151,8 @@ namespace tr808 {
 
 
     template <typename S>
-    catenae::expected<cymbal_design<S>, catenae::status> cymbal_design<S>::from_spec(const cymbal_spec& spec,
-                                                                                     double             rate) noexcept {
+    catenae::expected<cymbal_design<S>, catenae::status> cymbal_design<S>::from_spec(const cymbal_spec& spec) noexcept {
+        const double rate = spec.rate_hz;
         if (!all_finite(spec.tone, spec.decay, spec.level, spec.tuning, spec.tolerance, rate)) {
             return catenae::unexpected<catenae::status>(catenae::status::invalid_argument);
         }

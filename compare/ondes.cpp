@@ -87,10 +87,10 @@ namespace cattools_compare {
                 if (b % 30 == 0) {
                     const auto p = spec_at(b / 30);
                     if (b == 0) {
-                        static_cast<void>(object->prepare(rate, p));
+                        static_cast<void>(object->prepare(p.with_rate_hz(rate)));
                     }
                     else {
-                        static_cast<void>(object->set(p));
+                        static_cast<void>(object->set(p.with_rate_hz(rate)));
                     }
                 }
                 object->process(catenae::span<const sample>(in.data() + b * k_block * in_ch, k_block * in_ch),
@@ -212,10 +212,10 @@ namespace cattools_compare {
                         for (std::size_t b = 0; b * k_block < k_tube_frames; ++b) {
                             if (b % 40 == 0) {
                                 if (b == 0) {
-                                    static_cast<void>(object->prepare(rate, spec_at(0)));
+                                    static_cast<void>(object->prepare(spec_at(0).with_rate_hz(rate)));
                                 }
                                 else {
-                                    static_cast<void>(object->set(spec_at(b / 40)));
+                                    static_cast<void>(object->set(spec_at(b / 40).with_rate_hz(rate)));
                                 }
                             }
                             object->process(catenae::span<const sample>(in.data() + b * k_block, k_block),
@@ -333,10 +333,10 @@ namespace cattools_compare {
                         for (std::size_t b = 0; b * k_block < k_voice_frames; ++b) {
                             if (b % 40 == 0) {
                                 if (b == 0) {
-                                    static_cast<void>(object->prepare(rate, voice_at(variant, 0)));
+                                    static_cast<void>(object->prepare((voice_at(variant, 0)).with_rate_hz(rate)));
                                 }
                                 else {
-                                    static_cast<void>(object->set(voice_at(variant, b / 40)));
+                                    static_cast<void>(object->set(voice_at(variant, b / 40).with_rate_hz(rate)));
                                 }
                             }
                             object->process(catenae::span<const sample>(in.data() + w * b * k_block, w * k_block),
@@ -485,10 +485,10 @@ namespace cattools_compare {
             for (std::size_t b = 0; b * k_block < out.size(); ++b) {
                 if (b % 40 == 0) {
                     if (b == 0) {
-                        static_cast<void>(object->prepare(rate, spec_at(0)));
+                        static_cast<void>(object->prepare(spec_at(0).with_rate_hz(rate)));
                     }
                     else {
-                        static_cast<void>(object->set(spec_at(b / 40)));
+                        static_cast<void>(object->set(spec_at(b / 40).with_rate_hz(rate)));
                     }
                 }
                 object->process(catenae::span<const sample>(in.data() + b * k_block, k_block),

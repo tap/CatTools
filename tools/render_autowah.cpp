@@ -115,7 +115,7 @@ int main(int argc, char** argv) {
     std::vector<float>    out;
     std::array<double, 6> phase{};
     for (const phrase& p : phrases) {
-        auto                  wah = *stage::from_spec(p.spec, k_rate);
+        auto                  wah = *stage::from_spec(p.spec.with_rate_hz(k_rate));
         stage::state          st{};
         catenae::no_workspace none{};
         wah.reset(st);
@@ -131,7 +131,7 @@ int main(int argc, char** argv) {
                 const double           tri = 1.0 - std::abs(2.0 * std::min(t, 1.0) - 1.0);
                 cattools::autowah_spec s   = p.spec;
                 s.bias                     = 400.0 * std::exp2(2.0 * tri);
-                wah.set_design(*stage::design_type::from_spec(s, k_rate));
+                wah.set_design(*stage::design_type::from_spec(s.with_rate_hz(k_rate)));
             }
             const std::size_t n = std::min(k_block, frames - at);
             static_cast<void>(wah.run(st, none, catenae::span<const float>(x.data() + at, n),

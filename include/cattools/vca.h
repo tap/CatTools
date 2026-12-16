@@ -10,12 +10,14 @@
 ///   b the bias, then the output's coupling, a one-pole high-pass at 20 Hz, unless it is turned off;
 /// - `swing`, the TR-808's swing-type VCA, a differential pair's odd curve, tanh(d v) / d.
 ///
-/// The saturator sees the product, so its warmth follows the gain. The input is the audio's `Ch`
-/// channels and then the gain, a linear factor that drives every channel, as tap.vca~'s right inlet
-/// does: a control at signal rate is one more channel of the input until catenae's control port
-/// is built, when it becomes a control of `unit::level`. A host with no gain signal gives the gain
-/// attribute as that channel. A change of the circuit, the drive, the bias or the coupling applies
-/// from the next frame, as TapTools' setters do; the high-pass keeps its memory across it.
+/// The saturator sees the product, so its warmth follows the gain. The gain is a control of
+/// catenae's `unit::level`, a linear factor a frame that drives every channel, as tap.vca~'s right
+/// inlet does; `run_held` carries on at the last frame's gain, or at 1 before any frame, so a host
+/// with no gain signal gives its gain attribute as a control that does not move, or none for 1. A
+/// gain is held to -16 to 16 (24 dB) and one that is not a number is 0, silence, where TapTools
+/// passes either on: what catenae asks of a control, an output that stays finite. A change of the
+/// circuit, the drive, the bias or the coupling applies from the next frame, as TapTools' setters
+/// do; the high-pass keeps its memory across it.
 ///
 /// In `double` a frame is TapTools' frame. In `float` the warm curve is written
 /// tanh(d v) / (d (1 + tanh(d v) tanh(b))), the same function (tanh(x + b) - tanh(b) = tanh(x)
@@ -25,7 +27,8 @@
 ///
 /// | Contract |                                                                                       |
 /// |----------|---------------------------------------------------------------------------------------|
-/// | Ports    | `port<S, Ch + 1>` in, the audio then the gain; `port<S, Ch>` out                       |
+/// | Ports    | `port<S, Ch>` in and out; the gain a control of `unit::level`                         |
+/// | Controls | the gain, -16 to 16, 0 for not a number; held, the last frame's, at rest 1            |
 /// | Spec     | the circuit; drive 0.1 to 12; bias -2 to 2; the coupling on or off                    |
 /// | Formats  | `float` and `double`                                                                  |
 /// | Latency  | not exact: the warm coupling's high-pass; 0 in the other circuits                      |
@@ -45,6 +48,7 @@
 
 #include "catenae/expected.h"
 #include "catenae/stage.h"
+#include "catenae/unit.h"
 #include "cattools/host.h"
 #include "cattools/namespace.h"
 
@@ -62,9 +66,15 @@ enum class vca_circuit : int {
 /// tap.vca~'s attributes, in its units, at its defaults.
 struct vca_spec {
     vca_circuit circuit  = vca_circuit::clean;
-    double      drive    = 2.0;  ///< into the transistor stage, 0.1 to 12
-    double      bias     = 0.3;  ///< the warm stage's operating point, -2 to 2
-    bool        dc_block = true; ///< the warm stage's output coupling
+    double      drive    = 2.0;     ///< into the transistor stage, 0.1 to 12
+    double      bias     = 0.3;     ///< the warm stage's operating point, -2 to 2
+    bool        dc_block = true;    ///< the warm stage's output coupling
+    double      rate_hz  = 48000.0; ///< the rate it runs at, frames per second
+
+    /// A copy with this `rate_hz`.
+    constexpr vca_spec with_rate_hz(double value) const noexcept {
+        return catenae::with(*this, &vca_spec::rate_hz, value);
+    }
 };
 
 
@@ -80,38 +90,40 @@ struct vca_design {
     bool        dc_block; ///< whether the warm stage couples its output
     std::size_t tail;     ///< frames the coupling takes to let go of its largest state
 
-    /// The design of `spec` at `rate`, or `invalid_argument` where a number is not finite and
+    /// The design of `spec` at its rate, or `invalid_argument` where a number is not finite and
     /// `out_of_range` where the rate is not above 0. The drive and the bias are held to their
     /// ranges.
-    static catenae::expected<vca_design, catenae::status> from_spec(const vca_spec& spec, double rate) noexcept;
+    static catenae::expected<vca_design, catenae::status> from_spec(const vca_spec& spec) noexcept;
 };
 
 
-/// tap.vca~'s circuits over `Ch` interleaved channels and the gain that drives them all.
+/// tap.vca~'s circuits over `Ch` interleaved channels, and the gain, a control, that drives them all.
 template <typename S, std::size_t Ch>
 class vca_stage : public catenae::one_to_one {
   public:
-    using input_port                        = catenae::port<S, Ch + 1>; ///< the audio, then the gain
-    using output_port                       = catenae::port<S, Ch>;     ///< the amplified audio
-    using workspace                         = catenae::no_workspace;    ///< nothing
-    using sample_type                       = S;                        ///< its type
-    using design_type                       = vca_design<S>;            ///< what it runs
-    using spec_type                         = vca_spec;                 ///< what a design is made from
-    static constexpr bool is_in_place       = false;
+    using input_port  = catenae::port<S, Ch>; ///< the audio
+    using output_port = catenae::port<S, Ch>; ///< the amplified audio
+    using controls    = catenae::control_list<catenae::control_port_for<S, catenae::unit::level>>; ///< the gain
+    using workspace   = catenae::no_workspace;                                                     ///< nothing
+    using sample_type = S;                                                                         ///< its type
+    using design_type = vca_design<S>;                                                             ///< what it runs
+    using spec_type   = vca_spec; ///< what a design is made from
+    static constexpr bool is_in_place       = true;
     static constexpr bool has_exact_latency = false; ///< the warm coupling's high-pass has none
 
-    /// The stage's memory: each channel's coupling.
+    /// The stage's memory: each channel's coupling, and the gain the held form carries on at.
     struct state {
-        std::array<S, Ch> lp; ///< the high-pass's low-pass
+        std::array<S, Ch> lp;   ///< the high-pass's low-pass
+        S                 gain; ///< the last frame's gain, at rest 1
     };
 
     /// An amplifier of `design`.
     explicit vca_stage(const design_type& design) noexcept
     : m_design(design) {}
 
-    /// The amplifier of `spec` at `rate`, or the designer's status. Outside the audio path.
-    static catenae::expected<vca_stage, catenae::status> from_spec(const vca_spec& spec, double rate) noexcept {
-        const auto design = design_type::from_spec(spec, rate);
+    /// The amplifier of `spec` at its rate, or the designer's status. Outside the audio path.
+    static catenae::expected<vca_stage, catenae::status> from_spec(const vca_spec& spec) noexcept {
+        const auto design = design_type::from_spec(spec);
         if (!design) {
             return catenae::unexpected<catenae::status>(design.error());
         }
@@ -128,9 +140,16 @@ class vca_stage : public catenae::one_to_one {
         m_design = design;
     }
 
-    /// The coupling at rest.
-    static void reset(state& st) noexcept {
-        st = state{};
+    /// The coupling at rest, and the gain 1.
+    void reset(state& st) const noexcept {
+        st.lp   = {};
+        st.gain = S(1);
+    }
+
+    /// The gain a control's value gives: held to -16 to 16, and 0 for one that is not a number,
+    /// which fails both comparisons.
+    static S held_gain(S c) noexcept {
+        return c >= S(-16) ? (c <= S(16) ? c : S(16)) : (c < S(-16) ? S(-16) : S(0));
     }
 
     /// None at the frequencies the coupling passes.
@@ -153,16 +172,22 @@ class vca_stage : public catenae::one_to_one {
         return 0.0f;
     }
 
-    /// The audio in `in`, its last channel the gain, amplified into `out`.
-    std::size_t run(state& st, workspace&, catenae::span<const S> in, catenae::span<S> out) const noexcept {
-        const std::size_t frames = std::min(in.size() / (Ch + 1), out.size() / Ch);
-        const bool        couple = m_design.circuit == vca_circuit::warm && m_design.dc_block;
+    /// The audio in `in` amplified into `out`, each frame by its gain in `gain`.
+    std::size_t run(state& st, workspace&, catenae::span<const S> in, catenae::span<S> out,
+                    catenae::span<const S> gain) const noexcept {
+        const std::size_t frames = std::min(in.size(), out.size()) / Ch;
         for (std::size_t n = 0; n < frames; ++n) {
-            const S gain = in[n * (Ch + 1) + Ch];
-            for (std::size_t c = 0; c < Ch; ++c) {
-                const S s       = shape(in[n * (Ch + 1) + c] * gain);
-                out[n * Ch + c] = couple ? coupled(st.lp[c], s) : s;
-            }
+            st.gain = held_gain(gain[n]);
+            amplify(st, in, out, n);
+        }
+        return frames;
+    }
+
+    /// The same with the gain held: every frame at the last frame's gain, or at 1.
+    std::size_t run_held(state& st, workspace&, catenae::span<const S> in, catenae::span<S> out) const noexcept {
+        const std::size_t frames = std::min(in.size(), out.size()) / Ch;
+        for (std::size_t n = 0; n < frames; ++n) {
+            amplify(st, in, out, n);
         }
         return frames;
     }
@@ -187,6 +212,15 @@ class vca_stage : public catenae::one_to_one {
     }
 
   private:
+    // Frame n of `in` at the gain the state holds.
+    void amplify(state& st, catenae::span<const S> in, catenae::span<S> out, std::size_t n) const noexcept {
+        const bool couple = m_design.circuit == vca_circuit::warm && m_design.dc_block;
+        for (std::size_t c = 0; c < Ch; ++c) {
+            const S s       = shape(in[n * Ch + c] * st.gain);
+            out[n * Ch + c] = couple ? coupled(st.lp[c], s) : s;
+        }
+    }
+
     // TapTools' leaky-integrator high-pass, its state flushed below 1e-15.
     S coupled(S& lp, S x) const noexcept {
         lp += (x - lp) * m_design.dc_a;
@@ -199,7 +233,8 @@ class vca_stage : public catenae::one_to_one {
 
 
 template <typename S>
-catenae::expected<vca_design<S>, catenae::status> vca_design<S>::from_spec(const vca_spec& spec, double rate) noexcept {
+catenae::expected<vca_design<S>, catenae::status> vca_design<S>::from_spec(const vca_spec& spec) noexcept {
+    const double rate = spec.rate_hz;
     if (!(std::isfinite(spec.drive) && std::isfinite(spec.bias) && std::isfinite(rate))) {
         return catenae::unexpected<catenae::status>(catenae::status::invalid_argument);
     }

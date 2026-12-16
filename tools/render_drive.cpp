@@ -83,14 +83,14 @@ namespace {
     /// `x` through a stage of `Stage`, its spec `at(fraction)` every 64 frames, ramped.
     template <typename Stage, typename At>
     std::vector<float> swept(const std::vector<float>& x, At at) {
-        auto                  stage = *Stage::from_spec(at(0.0), k_rate);
+        auto                  stage = *Stage::from_spec(at(0.0).with_rate_hz(k_rate));
         typename Stage::state st{};
         stage.reset(st);
         std::vector<float>    out(x.size());
         catenae::no_workspace none{};
         for (std::size_t from = 0; from + 64 <= x.size(); from += 64) {
-            stage.set_design(
-                *Stage::design_type::from_spec(at(static_cast<double>(from) / static_cast<double>(x.size())), k_rate));
+            stage.set_design(*Stage::design_type::from_spec(
+                (at(static_cast<double>(from) / static_cast<double>(x.size()))).with_rate_hz(k_rate)));
             static_cast<void>(stage.run(st, none, catenae::span<const float>(x.data() + from, 64),
                                         catenae::span<float>(out.data() + from, 64)));
         }

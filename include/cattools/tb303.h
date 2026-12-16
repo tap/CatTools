@@ -97,6 +97,12 @@ struct tb303_spec {
     diode_solver  solver     = diode_solver::fast; ///< the filter's solver
     int           oversample = 2;                  ///< the filter's factor: 1, 2 or 4
     double        smooth     = 20.0;               ///< ms a change takes, 0 and above
+    double        rate_hz    = 48000.0;            ///< the rate it runs at, frames per second
+
+    /// A copy with this `rate_hz`.
+    constexpr tb303_spec with_rate_hz(double value) const noexcept {
+        return catenae::with(*this, &tb303_spec::rate_hz, value);
+    }
 };
 
 
@@ -161,9 +167,9 @@ struct tb303_design {
     oversampling<S>      oversampler;   ///< the filter's factor and low-passes
     std::uint32_t        ramp_frames;   ///< frames a change of the numbers takes
 
-    /// The design of `spec` at `rate`, or `invalid_argument` where a number is not finite,
+    /// The design of `spec` at its rate, or `invalid_argument` where a number is not finite,
     /// `out_of_range` where the rate is not above 0. Values are held to their ranges.
-    static catenae::expected<tb303_design, catenae::status> from_spec(const tb303_spec& spec, double rate) noexcept;
+    static catenae::expected<tb303_design, catenae::status> from_spec(const tb303_spec& spec) noexcept;
 };
 
 
@@ -212,9 +218,9 @@ class tb303 : public catenae::one_to_one {
     explicit tb303(const design_type& design) noexcept
     : m_design(design) {}
 
-    /// The voice of `spec` at `rate`, or the designer's status. Outside the audio path.
-    static catenae::expected<tb303, catenae::status> from_spec(const tb303_spec& spec, double rate) noexcept {
-        const auto design = design_type::from_spec(spec, rate);
+    /// The voice of `spec` at its rate, or the designer's status. Outside the audio path.
+    static catenae::expected<tb303, catenae::status> from_spec(const tb303_spec& spec) noexcept {
+        const auto design = design_type::from_spec(spec);
         if (!design) {
             return catenae::unexpected<catenae::status>(design.error());
         }
@@ -523,8 +529,8 @@ class tb303 : public catenae::one_to_one {
 
 
 template <typename S>
-catenae::expected<tb303_design<S>, catenae::status> tb303_design<S>::from_spec(const tb303_spec& spec,
-                                                                               double            rate) noexcept {
+catenae::expected<tb303_design<S>, catenae::status> tb303_design<S>::from_spec(const tb303_spec& spec) noexcept {
+    const double rate      = spec.rate_hz;
     const double numbers[] = {spec.gain,     spec.tuning, spec.cutoff,    spec.resonance, spec.envmod,
                               spec.decay,    spec.accent, spec.waveform,  spec.slide,     spec.attack,
                               spec.accdecay, spec.drive,  spec.tolerance, spec.smooth,    rate};
@@ -651,17 +657,16 @@ class tb303_voice {
     tb303_voice(const tb303_voice&)            = delete;
     tb303_voice& operator=(const tb303_voice&) = delete;
 
-    /// The rate and the first spec, at rest; the spec, or why it was refused, in which case
+    /// The first spec, its rate with it, at rest; the spec, or why it was refused, in which case
     /// the voice is not prepared. With the audio stopped.
-    catenae::expected<spec_type, status> prepare(double rate, const spec_type& first = {}) noexcept {
+    catenae::expected<spec_type, status> prepare(const spec_type& first = {}) noexcept {
         m_engine.reset();
         m_box.reset();
-        const auto design = design_type::from_spec(first, rate);
+        const auto design = design_type::from_spec(first);
         if (!design) {
             return catenae::unexpected<status>(design.error());
         }
         m_engine.emplace(*design);
-        m_rate   = rate;
         m_spec   = first;
         m_design = *design;
         m_events = {};
@@ -670,18 +675,23 @@ class tb303_voice {
     }
 
     /// A new spec, from the next buffer; the spec, or why it was refused, in which case
-    /// nothing changes. On the control thread, after `prepare()`.
+    /// nothing changes. A new rate is a fresh start, as a clear is. On the control thread,
+    /// after `prepare()`.
     catenae::expected<spec_type, status> set(const spec_type& next) noexcept {
         if (!m_engine) {
             return catenae::unexpected<status>(status::unsupported);
         }
-        const auto design = design_type::from_spec(next, m_rate);
+        const auto design = design_type::from_spec(next);
         if (!design) {
             return catenae::unexpected<status>(design.error());
         }
-        m_spec   = next;
-        m_design = *design;
+        const bool fresh = detail::differs(next.rate_hz, m_spec.rate_hz);
+        m_spec           = next;
+        m_design         = *design;
         post();
+        if (fresh) {
+            clear();
+        }
         return next;
     }
 
@@ -690,9 +700,9 @@ class tb303_voice {
         return m_spec;
     }
 
-    /// The rate `prepare()` was given.
+    /// The rate of the spec last set.
     double sample_rate() const noexcept {
-        return m_rate;
+        return m_spec.rate_hz;
     }
 
     /// `note <pitch> [accent] [slide]`: play `pitch`, accented 0 to 1, or slide there where
@@ -806,7 +816,6 @@ class tb303_voice {
     design_type                    m_design{};
     std::array<tb303_event, queue> m_events{};
     std::uint32_t                  m_sent = 0;
-    double                         m_rate = 0.0;
 };
 
 

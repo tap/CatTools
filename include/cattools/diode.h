@@ -38,7 +38,7 @@
 /// | Not ported | the preset slots and their morph, and a cutoff at signal rate                        |
 ///
 /// Not ported: TapTools' sixteen preset slots and the morph between them, which are the host's,
-/// and the cutoff at signal rate, which waits on catenae's control input (its trial's T2).
+/// and the cutoff at signal rate, not yet moved to catenae's controls as `svf.h`'s is.
 //
 // Copyright 2026 Timothy Place
 
@@ -221,6 +221,12 @@ struct diode_spec {
     double       drive      = 0.0;                ///< gain into the diodes, dB: -24 to 24
     double       fbhp       = 150.0;              ///< the feedback high-pass, Hz: 0 (none) to 2,000
     double       smooth     = 20.0;               ///< ms a change takes, 0 and above
+    double       rate_hz    = 48000.0;            ///< the rate it runs at, frames per second
+
+    /// A copy with this `rate_hz`.
+    constexpr diode_spec with_rate_hz(double value) const noexcept {
+        return catenae::with(*this, &diode_spec::rate_hz, value);
+    }
 };
 
 
@@ -235,9 +241,9 @@ struct diode_design {
     oversampling<S>      oversampler; ///< the factor and its low-passes
     std::uint32_t        ramp_frames; ///< frames a change of the numbers takes
 
-    /// The design of `spec` at `rate`, or `invalid_argument` where a number is not finite,
+    /// The design of `spec` at its rate, or `invalid_argument` where a number is not finite,
     /// `out_of_range` where the rate is not above 0. Values are held to their ranges.
-    static catenae::expected<diode_design, catenae::status> from_spec(const diode_spec& spec, double rate) noexcept;
+    static catenae::expected<diode_design, catenae::status> from_spec(const diode_spec& spec) noexcept;
 };
 
 
@@ -271,9 +277,9 @@ class diode_filter : public catenae::one_to_one {
     explicit diode_filter(const design_type& design) noexcept
     : m_design(design) {}
 
-    /// The diode ladder of `spec` at `rate`, or the designer's status. Outside the audio path.
-    static catenae::expected<diode_filter, catenae::status> from_spec(const diode_spec& spec, double rate) noexcept {
-        const auto design = design_type::from_spec(spec, rate);
+    /// The diode ladder of `spec` at its rate, or the designer's status. Outside the audio path.
+    static catenae::expected<diode_filter, catenae::status> from_spec(const diode_spec& spec) noexcept {
+        const auto design = design_type::from_spec(spec);
         if (!design) {
             return catenae::unexpected<catenae::status>(design.error());
         }
@@ -361,8 +367,8 @@ class diode_filter : public catenae::one_to_one {
 
 
 template <typename S>
-catenae::expected<diode_design<S>, catenae::status> diode_design<S>::from_spec(const diode_spec& spec,
-                                                                               double            rate) noexcept {
+catenae::expected<diode_design<S>, catenae::status> diode_design<S>::from_spec(const diode_spec& spec) noexcept {
+    const double rate = spec.rate_hz;
     if (!(std::isfinite(spec.gain) && std::isfinite(spec.frequency) && std::isfinite(spec.resonance)
           && std::isfinite(spec.drive) && std::isfinite(spec.fbhp) && std::isfinite(spec.smooth)
           && std::isfinite(rate))) {

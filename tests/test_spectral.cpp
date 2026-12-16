@@ -67,10 +67,10 @@ namespace {
     catenae::expected<Stage, catenae::status> made(const typename Stage::spec_type& spec,
                                                    typename Stage::design_type&     storage) {
         if constexpr (catenae::holds_view<Stage>::value) {
-            return Stage::from_spec(spec, k_rate, storage);
+            return Stage::from_spec(spec.with_rate_hz(k_rate), storage);
         }
         else {
-            return Stage::from_spec(spec, k_rate);
+            return Stage::from_spec(spec.with_rate_hz(k_rate));
         }
     }
 
@@ -123,7 +123,7 @@ TYPED_TEST(spectral_formats, AreStagesWhoseConfigurationIsPlainNumbers) {
                   "a configuration is trivially copyable");
     static_assert(std::is_trivially_copyable<typename nr::design_type>::value, "so is a design");
     static_assert(nr::exact_latency == catenae::ratio{512, 1}, "TapTools' latency, N");
-    const auto s = nr::from_spec({}, k_rate);
+    const auto s = nr::from_spec(cattools::nr_spec{}.with_rate_hz(k_rate));
     ASSERT_TRUE(s.has_value());
     EXPECT_EQ(s->latency().nominal, 512.0f);
     EXPECT_EQ(s->tail_frames(), 1023u);
@@ -134,12 +134,14 @@ TYPED_TEST(spectral_formats, RefuseANumberNotFiniteAndHoldTheirRanges) {
     using nr         = cattools::nr_stage<TypeParam, 512>;
     using spectra    = cattools::spectra_stage<TypeParam, 512>;
     const double nan = std::numeric_limits<double>::quiet_NaN();
-    EXPECT_EQ(nr::from_spec({nan, 2.0}, k_rate).error(), catenae::status::invalid_argument);
-    EXPECT_EQ(spectra::from_spec({std::numeric_limits<double>::infinity()}, k_rate).error(),
+    EXPECT_EQ(nr::from_spec(cattools::nr_spec{nan, 2.0}.with_rate_hz(k_rate)).error(),
               catenae::status::invalid_argument);
-    EXPECT_EQ(nr::from_spec({5.0, 99.0}, k_rate)->design().threshold, TypeParam(1));
-    EXPECT_EQ(nr::from_spec({5.0, 99.0}, k_rate)->design().slope, TypeParam(64));
-    EXPECT_EQ(spectra::from_spec({-1.0}, k_rate)->design().remap, 0.0);
+    EXPECT_EQ(spectra::from_spec(cattools::spectra_spec{std::numeric_limits<double>::infinity()}.with_rate_hz(k_rate))
+                  .error(),
+              catenae::status::invalid_argument);
+    EXPECT_EQ(nr::from_spec(cattools::nr_spec{5.0, 99.0}.with_rate_hz(k_rate))->design().threshold, TypeParam(1));
+    EXPECT_EQ(nr::from_spec(cattools::nr_spec{5.0, 99.0}.with_rate_hz(k_rate))->design().slope, TypeParam(64));
+    EXPECT_EQ(spectra::from_spec(cattools::spectra_spec{-1.0}.with_rate_hz(k_rate))->design().remap, 0.0);
 }
 
 
@@ -209,8 +211,8 @@ TYPED_TEST(spectral_formats, TheHostsClearIsAFreshStartAndAControlThreadSetsWhil
     auto       a = std::make_unique<host>();
     auto       b = std::make_unique<host>();
     const auto x = noise<TypeParam>(4096, 0.5);
-    ASSERT_TRUE(a->prepare(k_rate, {0.7}).has_value());
-    ASSERT_TRUE(b->prepare(k_rate, {0.7}).has_value());
+    ASSERT_TRUE(a->prepare(cattools::spectra_spec{0.7}.with_rate_hz(k_rate)).has_value());
+    ASSERT_TRUE(b->prepare(cattools::spectra_spec{0.7}.with_rate_hz(k_rate)).has_value());
     std::vector<TypeParam> ya(2048);
     std::vector<TypeParam> yb(2048);
     a->process(catenae::span<const TypeParam>(x.data(), 2048), catenae::span<TypeParam>(ya));
@@ -249,14 +251,17 @@ TYPED_TEST(vocoder_formats, IsAStageOfTwoSignalsInAndOneOut) {
     static_assert(catenae::holds_view<stage>::value, "its bands are past a configuration's size: it views them");
     static_assert(sizeof(stage) <= catenae::max_configuration_bytes, "within a configuration's size");
     typename stage::design_type design{};
-    const auto                  s = stage::from_spec({}, k_rate, design);
+    const auto                  s = stage::from_spec(typename stage::spec_type{}.with_rate_hz(k_rate), design);
     ASSERT_TRUE(s.has_value());
     EXPECT_EQ(&s->design(), &design);
     EXPECT_GT(s->tail_frames(), s->practical_tail_frames());
     EXPECT_LT(s->tail_frames(), static_cast<std::size_t>(10 * k_rate));
-    EXPECT_EQ(stage::from_spec({std::numeric_limits<double>::quiet_NaN()}, k_rate, design).error(),
+    EXPECT_EQ(stage::from_spec(typename stage::spec_type{std::numeric_limits<double>::quiet_NaN()}.with_rate_hz(k_rate),
+                               design)
+                  .error(),
               catenae::status::invalid_argument);
-    EXPECT_EQ(stage::from_spec({}, 0.0, design).error(), catenae::status::out_of_range);
+    EXPECT_EQ(stage::from_spec(typename stage::spec_type{}.with_rate_hz(0.0), design).error(),
+              catenae::status::out_of_range);
 }
 
 
@@ -326,8 +331,8 @@ TYPED_TEST(vocoder_formats, TheHostsClearIsAFreshStart) {
     const auto             x = pair_of(noise<TypeParam>(2048, 0.5), sine<TypeParam>(110.0, 2048, 0.5));
     cattools::vocoder_spec spec{};
     spec.sibilance = 0.3;
-    ASSERT_TRUE(a->prepare(k_rate, spec).has_value());
-    ASSERT_TRUE(b->prepare(k_rate, spec).has_value());
+    ASSERT_TRUE(a->prepare(spec.with_rate_hz(k_rate)).has_value());
+    ASSERT_TRUE(b->prepare(spec.with_rate_hz(k_rate)).has_value());
     std::vector<TypeParam> ya(1024);
     std::vector<TypeParam> yb(1024);
     a->process(catenae::span<const TypeParam>(x.data(), 2048), catenae::span<TypeParam>(ya));

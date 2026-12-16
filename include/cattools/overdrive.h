@@ -58,13 +58,19 @@ CATTOOLS_BEGIN_NAMESPACE
 
 /// tap.overdrive~'s attributes, in its units, at its defaults.
 struct overdrive_spec {
-    double drive      = 0.35; ///< 0 (the edge of breakup) to 1 (saturated)
-    double body       = 0.0;  ///< -1 (full lows, a treble lift) to 1 (thin lows, a mid push)
-    double asymmetry  = 0.15; ///< 0 (odd harmonics alone) to 1
-    double preamp     = 0.0;  ///< input gain, dB: -24 to 24
-    double output     = 0.0;  ///< output gain, dB: -24 to 24
-    int    oversample = 4;    ///< 1, 2, 4 or 8
-    double smooth     = 20.0; ///< ms a change takes, 0 and above
+    double drive      = 0.35;    ///< 0 (the edge of breakup) to 1 (saturated)
+    double body       = 0.0;     ///< -1 (full lows, a treble lift) to 1 (thin lows, a mid push)
+    double asymmetry  = 0.15;    ///< 0 (odd harmonics alone) to 1
+    double preamp     = 0.0;     ///< input gain, dB: -24 to 24
+    double output     = 0.0;     ///< output gain, dB: -24 to 24
+    int    oversample = 4;       ///< 1, 2, 4 or 8
+    double smooth     = 20.0;    ///< ms a change takes, 0 and above
+    double rate_hz    = 48000.0; ///< the rate it runs at, frames per second
+
+    /// A copy with this `rate_hz`.
+    constexpr overdrive_spec with_rate_hz(double value) const noexcept {
+        return catenae::with(*this, &overdrive_spec::rate_hz, value);
+    }
 };
 
 
@@ -92,11 +98,10 @@ struct overdrive_design {
     oversampling<S>      oversampler; ///< the factor and its low-passes
     std::uint32_t        ramp_frames; ///< frames a change of the numbers takes
 
-    /// The design of `spec` at `rate`, or `invalid_argument` where a number is not finite,
+    /// The design of `spec` at its rate, or `invalid_argument` where a number is not finite,
     /// `out_of_range` where the rate is not above 0, or the cookbook's status. Values are held
     /// to their ranges.
-    static catenae::expected<overdrive_design, catenae::status> from_spec(const overdrive_spec& spec,
-                                                                          double                rate) noexcept;
+    static catenae::expected<overdrive_design, catenae::status> from_spec(const overdrive_spec& spec) noexcept;
 
     /// The clipper's curve, u / sqrt(1 + u^2): smooth, monotonic, toward +-1.
     static S shape(S u) noexcept {
@@ -142,10 +147,9 @@ class overdrive_stage : public catenae::one_to_one {
     explicit overdrive_stage(const design_type& design) noexcept
     : m_design(design) {}
 
-    /// The overdrive of `spec` at `rate`, or the designer's status. Outside the audio path.
-    static catenae::expected<overdrive_stage, catenae::status> from_spec(const overdrive_spec& spec,
-                                                                         double                rate) noexcept {
-        const auto design = design_type::from_spec(spec, rate);
+    /// The overdrive of `spec` at its rate, or the designer's status. Outside the audio path.
+    static catenae::expected<overdrive_stage, catenae::status> from_spec(const overdrive_spec& spec) noexcept {
+        const auto design = design_type::from_spec(spec);
         if (!design) {
             return catenae::unexpected<catenae::status>(design.error());
         }
@@ -287,8 +291,9 @@ class overdrive_stage : public catenae::one_to_one {
 
 
 template <typename S>
-catenae::expected<overdrive_design<S>, catenae::status> overdrive_design<S>::from_spec(const overdrive_spec& spec,
-                                                                                       double rate) noexcept {
+catenae::expected<overdrive_design<S>, catenae::status>
+overdrive_design<S>::from_spec(const overdrive_spec& spec) noexcept {
+    const double rate = spec.rate_hz;
     if (!(std::isfinite(spec.drive) && std::isfinite(spec.body) && std::isfinite(spec.asymmetry)
           && std::isfinite(spec.preamp) && std::isfinite(spec.output) && std::isfinite(spec.smooth)
           && std::isfinite(rate))) {

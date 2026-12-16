@@ -62,7 +62,7 @@ namespace {
     template <typename V>
     struct running {
         explicit running(const typename V::spec_type& spec = {}, double rate = k_rate)
-        : stage(*V::from_spec(spec, rate)) {
+        : stage(*V::from_spec(spec.with_rate_hz(rate))) {
             stage.reset(st);
         }
 
@@ -137,7 +137,7 @@ TYPED_TEST(tr808_formats, EachVoiceIsACatenaeStage) {
 TYPED_TEST(tr808_formats, AVoiceRunsInAChainBeforeAGain) {
     using sample = TypeParam;
     using kick_t = ct::kick<sample>;
-    auto strip   = *kick_t::from_spec({}, k_rate) | catenae::gain<sample, 1>{sample(0.5), 0};
+    auto strip   = *kick_t::from_spec(ct::kick_spec{}.with_rate_hz(k_rate)) | catenae::gain<sample, 1>{sample(0.5), 0};
     auto memory  = std::make_unique<catenae::memory_of<decltype(strip)>>();
     strip.reset(memory->state);
     std::vector<sample> in(4800, sample(0));
@@ -296,22 +296,28 @@ TYPED_TEST(tr808_formats, ANumberNotFiniteOrARateNotAboveZeroIsRefused) {
     constexpr double i       = std::numeric_limits<double>::infinity();
     const auto       invalid = catenae::status::invalid_argument;
     const auto       range   = catenae::status::out_of_range;
-    EXPECT_EQ(ct::kick_design<sample>::from_spec(ct::kick_spec{q}, k_rate).error(), invalid);
-    EXPECT_EQ(ct::snare_design<sample>::from_spec(ct::snare_spec{0.5, i}, k_rate).error(), invalid);
-    EXPECT_EQ(ct::tom_design<sample>::from_spec(ct::tom_spec{ct::tom_size::mid, ct::tom_model::tom, q}, k_rate).error(),
+    EXPECT_EQ(ct::kick_design<sample>::from_spec(ct::kick_spec{q}.with_rate_hz(k_rate)).error(), invalid);
+    EXPECT_EQ(ct::snare_design<sample>::from_spec(ct::snare_spec{0.5, i}.with_rate_hz(k_rate)).error(), invalid);
+    EXPECT_EQ(
+        ct::tom_design<sample>::from_spec(ct::tom_spec{ct::tom_size::mid, ct::tom_model::tom, q}.with_rate_hz(k_rate))
+            .error(),
+        invalid);
+    EXPECT_EQ(
+        ct::rim_design<sample>::from_spec(ct::rim_spec{ct::rim_model::rimshot, 1.0, -i}.with_rate_hz(k_rate)).error(),
+        invalid);
+    EXPECT_EQ(
+        ct::clap_design<sample>::from_spec(ct::clap_spec{ct::clap_model::clap, 1.0, q}.with_rate_hz(k_rate)).error(),
+        invalid);
+    EXPECT_EQ(ct::cowbell_design<sample>::from_spec(ct::cowbell_spec{1.0, i}.with_rate_hz(k_rate)).error(), invalid);
+    EXPECT_EQ(ct::hat_design<sample>::from_spec(ct::hat_spec{0.5, 1.0, q}.with_rate_hz(k_rate)).error(), invalid);
+    EXPECT_EQ(ct::cymbal_design<sample>::from_spec(ct::cymbal_spec{0.5, 0.5, 1.0, 1.0, q}.with_rate_hz(k_rate)).error(),
               invalid);
-    EXPECT_EQ(ct::rim_design<sample>::from_spec(ct::rim_spec{ct::rim_model::rimshot, 1.0, -i}, k_rate).error(),
-              invalid);
-    EXPECT_EQ(ct::clap_design<sample>::from_spec(ct::clap_spec{ct::clap_model::clap, 1.0, q}, k_rate).error(), invalid);
-    EXPECT_EQ(ct::cowbell_design<sample>::from_spec(ct::cowbell_spec{1.0, i}, k_rate).error(), invalid);
-    EXPECT_EQ(ct::hat_design<sample>::from_spec(ct::hat_spec{0.5, 1.0, q}, k_rate).error(), invalid);
-    EXPECT_EQ(ct::cymbal_design<sample>::from_spec(ct::cymbal_spec{0.5, 0.5, 1.0, 1.0, q}, k_rate).error(), invalid);
-    EXPECT_EQ(ct::kick_design<sample>::from_spec({}, q).error(), invalid);
-    EXPECT_EQ(ct::kick_design<sample>::from_spec({}, 0.0).error(), range);
-    EXPECT_EQ(ct::hat_design<sample>::from_spec({}, -48000.0).error(), range);
+    EXPECT_EQ(ct::kick_design<sample>::from_spec(ct::kick_spec{}.with_rate_hz(q)).error(), invalid);
+    EXPECT_EQ(ct::kick_design<sample>::from_spec(ct::kick_spec{}.with_rate_hz(0.0)).error(), range);
+    EXPECT_EQ(ct::hat_design<sample>::from_spec(ct::hat_spec{}.with_rate_hz(-48000.0)).error(), range);
 
     ct::voice<ct::snare<sample>> v;
-    EXPECT_EQ(v.prepare(0.0).error(), range);
+    EXPECT_EQ(v.prepare(ct::snare_spec{}.with_rate_hz(0.0)).error(), range);
     std::vector<sample> out(64, sample(1));
     v.trigger();
     v.process(out);
@@ -375,7 +381,7 @@ TYPED_TEST(tr808_formats, AVoiceFiredByMessageIsTheStageFiredByAnEdgeAtItsFirstF
     using sample     = TypeParam;
     using voice_type = ct::hat<sample>;
     auto v           = std::make_unique<ct::voice<voice_type>>();
-    ASSERT_TRUE(v->prepare(k_rate, ct::hat_spec{0.7}).has_value());
+    ASSERT_TRUE(v->prepare(ct::hat_spec{0.7}.with_rate_hz(k_rate)).has_value());
     v->trigger(0.8, ct::hat_open);
     std::vector<sample> out(4800);
     v->process(out);
@@ -387,7 +393,7 @@ TYPED_TEST(tr808_formats, AVoiceFiredByMessageIsTheStageFiredByAnEdgeAtItsFirstF
 TYPED_TEST(tr808_formats, AClearLeavesSilenceAndAChangeKeepsTheVoiceRinging) {
     using sample = TypeParam;
     auto v       = std::make_unique<ct::voice<ct::cymbal<sample>>>();
-    ASSERT_TRUE(v->prepare(k_rate).has_value());
+    ASSERT_TRUE(v->prepare(ct::cymbal_spec{}.with_rate_hz(k_rate)).has_value());
     std::vector<sample> out(480);
     v->trigger();
     v->process(out);
@@ -411,7 +417,7 @@ TYPED_TEST(tr808_formats, ANewSeedTakesEffectAtTheNextClear) {
     using sample        = TypeParam;
     const auto two_hits = [](bool reseed) {
         auto v = std::make_unique<ct::voice<ct::snare<sample>>>();
-        EXPECT_TRUE(v->prepare(k_rate).has_value());
+        EXPECT_TRUE(v->prepare(ct::snare_spec{}.with_rate_hz(k_rate)).has_value());
         std::vector<sample> out(2400);
         if (reseed) {
             ct::snare_spec s{};
@@ -434,7 +440,7 @@ TYPED_TEST(tr808_formats, ANewSeedTakesEffectAtTheNextClear) {
 TYPED_TEST(tr808_formats, AControlThreadPostsWhileTheAudioThreadRuns) {
     using sample = TypeParam;
     auto v       = std::make_unique<ct::voice<ct::hat<sample>>>();
-    ASSERT_TRUE(v->prepare(k_rate).has_value());
+    ASSERT_TRUE(v->prepare(ct::hat_spec{}.with_rate_hz(k_rate)).has_value());
     std::atomic<bool>   done{false};
     std::thread         control([&] {
         for (int i = 0; i < 2000; ++i) {

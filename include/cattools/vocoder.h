@@ -60,12 +60,18 @@ CATTOOLS_BEGIN_NAMESPACE
 
 /// tap.vocoder~'s attributes, in its units, at its defaults.
 struct vocoder_spec {
-    double        q         = 20.0;  ///< every band's Q: 0.5 to 200, higher narrower
-    double        response  = 20.0;  ///< the followers' time constant, ms: 0.1 to 1000
-    double        gain      = 1.0;   ///< the makeup gain, linear: 0 to 100
-    double        sibilance = 0.0;   ///< noise in the top bands' carrier: 0 to 1
-    double        mix       = 100.0; ///< 0, the dry carrier, to 100, vocoded, at equal power
-    std::uint32_t seed      = 1;     ///< the noise's seed; 0 is 1
+    double        q         = 20.0;    ///< every band's Q: 0.5 to 200, higher narrower
+    double        response  = 20.0;    ///< the followers' time constant, ms: 0.1 to 1000
+    double        gain      = 1.0;     ///< the makeup gain, linear: 0 to 100
+    double        sibilance = 0.0;     ///< noise in the top bands' carrier: 0 to 1
+    double        mix       = 100.0;   ///< 0, the dry carrier, to 100, vocoded, at equal power
+    std::uint32_t seed      = 1;       ///< the noise's seed; 0 is 1
+    double        rate_hz   = 48000.0; ///< the rate it runs at, frames per second
+
+    /// A copy with this `rate_hz`.
+    constexpr vocoder_spec with_rate_hz(double value) const noexcept {
+        return catenae::with(*this, &vocoder_spec::rate_hz, value);
+    }
 };
 
 
@@ -86,10 +92,10 @@ struct vocoder_design {
     std::uint32_t                         seed;      ///< the noise's seed, not 0
     double                                slowest;   ///< the largest pole of any band or follower
 
-    /// The design of `spec` at `rate`, values held to tap.vocoder~'s ranges, or
+    /// The design of `spec` at its rate, values held to tap.vocoder~'s ranges, or
     /// `invalid_argument` where a number is not finite, `out_of_range` where the rate is not
     /// above 0, or the cookbook's status.
-    static catenae::expected<vocoder_design, catenae::status> from_spec(const vocoder_spec& spec, double rate) noexcept;
+    static catenae::expected<vocoder_design, catenae::status> from_spec(const vocoder_spec& spec) noexcept;
 
     /// Band `i`'s centre, Hz: even in log frequency from 50 Hz to 12 kHz.
     static double centre(std::size_t i) noexcept {
@@ -142,11 +148,11 @@ class vocoder_stage : public catenae::one_to_one {
     /// A temporary design: refused, the view would outlive it.
     explicit vocoder_stage(const design_type&&) = delete;
 
-    /// The vocoder of `spec` at `rate`, its design written into `storage`, which the stage
+    /// The vocoder of `spec` at its rate, its design written into `storage`, which the stage
     /// views; or the designer's status. Outside the audio path.
-    static catenae::expected<vocoder_stage, catenae::status> from_spec(const vocoder_spec& spec, double rate,
-                                                                       design_type& storage) noexcept {
-        const auto design = design_type::from_spec(spec, rate);
+    static catenae::expected<vocoder_stage, catenae::status> from_spec(const vocoder_spec& spec,
+                                                                       design_type&        storage) noexcept {
+        const auto design = design_type::from_spec(spec);
         if (!design) {
             return catenae::unexpected<catenae::status>(design.error());
         }
@@ -271,8 +277,8 @@ class vocoder_stage : public catenae::one_to_one {
 
 
 template <typename S>
-catenae::expected<vocoder_design<S>, catenae::status> vocoder_design<S>::from_spec(const vocoder_spec& spec,
-                                                                                   double              rate) noexcept {
+catenae::expected<vocoder_design<S>, catenae::status> vocoder_design<S>::from_spec(const vocoder_spec& spec) noexcept {
+    const double rate = spec.rate_hz;
     if (!(std::isfinite(spec.q) && std::isfinite(spec.response) && std::isfinite(spec.gain)
           && std::isfinite(spec.sibilance) && std::isfinite(spec.mix) && std::isfinite(rate))) {
         return catenae::unexpected<catenae::status>(catenae::status::invalid_argument);

@@ -4,7 +4,7 @@ TapTools' objects on [catenae](https://github.com/tap/catenae)'s contracts: the 
 Max package's wrappers call, built against catenae instead of DspTap and TapTools' own DSP.
 C++17, no exceptions, no RTTI, no heap.
 
-Each object is what a host holds: a sample rate given once, parameters in the host's own units,
+Each object is what a host holds: parameters in the host's own units, the sample rate among them,
 set on a control thread and carried to the audio thread through a catenae `mailbox`, and a block
 of audio at a time. The DSP is catenae's stages wherever catenae has one; CatTools adds the mapping
 from the host's units to a stage's design, and what changes at run time that a catenae type fixes
@@ -12,7 +12,7 @@ at compile time (an order, a mode).
 
 | Object | Header | On catenae's | Ported | Not yet |
 |---|---|---|---|---|
-| tap.svf~ | `cattools/svf.h` | `svf`, one, two or four sections | the clean circuit: ten modes, orders 2, 4 and 8, resonance, morph, gain, smoothing | a cutoff at signal rate (the driven circuit is `svf_driven.h`) |
+| tap.svf~ | `cattools/svf.h` | `svf`, one, two or four sections | the clean circuit: ten modes, orders 2, 4 and 8, resonance, morph, gain, smoothing; the cutoff a signal, catenae's control of frequency | nothing (the driven circuit is `svf_driven.h`) |
 | tap.808.kick~ | `cattools/tr808/kick.h` | a stage of its own | the bridged-T bass drum: decay, tone, level and the bends (tuning, pulse, sigh, attack) | |
 | tap.808.snare~ | `cattools/tr808/snare.h` | a stage of its own | two resonators and the snappy noise: tone, snappy, level, tuning, drive, seed | |
 | tap.808.tom~ | `cattools/tr808/tom.h` | a stage of its own | low, mid and high, tom or conga: tuning, level, drive, seed | a new size or model silencing the voice, as TapTools' does |
@@ -31,7 +31,7 @@ at compile time (an order, a mode).
 | tap.spectra~ | `cattools/spectra.h` | `stft`, `istft` and `steady`, a stage of spectra between them | the remap of bins: remap, the FFT size (16 to 8,192) | sizes above 8,192 |
 | tap.vocoder~ | `cattools/vocoder.h` | a stage of its own over catenae's `biquad` | the 24-band channel vocoder: Q, response, gain, sibilance and its seed, mix | |
 | tap.adsr~ | `cattools/adsr.h` | a stage of its own | the envelope: the analog curve and Jamoma's hybrid, linear and exponential, attack, decay, sustain, release, the threshold, the velocity's sensitivity; a gate a channel | the `trigger` attribute, which is the host's: it gives a gate of 1 or 0 |
-| tap.vca~ | `cattools/vca.h` | a stage of its own | the clean, warm and swing circuits, drive, bias, the warm stage's coupling; the gain a signal | the `gain` attribute, which is the host's: it gives the gain as that signal |
+| tap.vca~ | `cattools/vca.h` | a stage of its own | the clean, warm and swing circuits, drive, bias, the warm stage's coupling; the gain a signal, catenae's control of level | the `gain` attribute, which is the host's: it gives the gain as that control |
 | tap.autowah~ | `cattools/autowah.h` | a stage of its own | the envelope filter: sensitivity (off at -60 dB, a fixed filter), attack, decay, bias, a signed range, resonance, the low-pass and band-pass nodes, the full- and half-wave rectifiers, drive into the driven circuit at twice the rate, gain, mix; the key and the envelope as channels | presets and their morph (the four factory voicings are `autowah_factory`) |
 | tap.touche~ | `cattools/touche.h` | a stage of its own | the intensity key: Quartier et al.'s published curve, monotone cubic through its seven points, the travel or the force column, the position the design's and ramped or a signal | |
 | tap.triode~ | `cattools/triode.h` | a stage of its own | a triode stage on the published tube model: the 6F5, 6C5 and 2A3 at the demodulator's, preamplifier's and power amplifier's points, drive, the coupling's and the plate's corners | |
@@ -76,8 +76,8 @@ size is a type's, and a Max object given its size as an argument picks the type 
 signals, the modulator and the carrier.
 tap.adsr~ and tap.vca~ are stages of their own: the envelope a gate a channel in and its envelope
 out, which reaches its peak at the attack time and releases to exactly 0, and the amplifier the
-audio's channels and one gain in, the gain one more channel of the input until catenae's control
-port is built (its D61), when it becomes a control of level.
+audio's channels in and out, its gain catenae's control of level, a value a frame, held at the
+last frame's (or at 1 before any) where no signal comes.
 tap.autowah~ is a stage of its own: a follower that sweeps a state-variable section's cutoff
 from its bias, each channel its own, the cutoff moving every frame inside the stage; its key, the
 signal the follower tracks, is more channels of the input, and its envelope more of the output,
@@ -119,7 +119,11 @@ ctest --test-dir build -L compare --output-on-failure    # or build/compare/catt
 Against TapTools at `a2b2260` and DspTap at `b26a7db`, GCC 13.3, `-O3`, contraction off: 72
 scenarios of tap.svf~'s clean circuit (ten modes, each order, 44.1, 48 and 96 kHz, three changes
 of parameters on the way), the `double` object within 1.2e-14 of TapTools' `double` kernel (and bit
-for bit in most at 48 and 96 kHz), the `float` one within 1.8e-5. And 45 scenarios of the eight
+for bit in most at 48 and 96 kHz), the `float` one within 1.8e-5; and 72 more with the cutoff a
+signal swept through three octaves and a half and past both ends of its range, the `double` object
+within 2.5e-14 of TapTools' `process(x, cutoff_hz)` but where catenae narrows a shelf's range at
+96 kHz (4.1e-5), the `float` one within 4.2e-1, its corner stopping at catenae's lowest, 1e-4 of
+the rate, where TapTools' reaches 1 Hz (4.1e-5 with that stretch at 40 Hz). And 45 scenarios of the eight
 TR-808 voices (each model and size, 44.1, 48 and 96 kHz, triggers by edge, held and by message, three
 changes of the panel on the way, the hi-hat's choke): each `double` voice is TapTools' kernel bit
 for bit. A `float` voice stands from it by at most 5.7e-5 (clap, rim, snare, maracas), 4.0e-3
@@ -188,7 +192,7 @@ the `float` bass line, allowing for a frame, within 0.
 #include "cattools/svf.h"
 
 cattools::svf<double> filter;                         // one channel, as a Max object runs
-if (!filter.prepare(48000.0, {cattools::svf_mode::lowpass, 4, 1200.0, 0.3})) {
+if (!filter.prepare(cattools::svf_params{cattools::svf_mode::lowpass, 4, 1200.0, 0.3}.with_rate_hz(48000.0))) {
     // refused: a rate or a parameter that is not finite
 }
 
@@ -204,7 +208,7 @@ filter.process(in, out);                              // spans, or containers
 #include "cattools/tr808.h"
 
 cattools::tr808::voice<cattools::tr808::hat<float>> hat;   // closed and open, as tap.808.hat~
-static_cast<void>(hat.prepare(48000.0, {0.7}));            // decay 0.7; refused if not finite
+static_cast<void>(hat.prepare(cattools::tr808::hat_spec{0.7}.with_rate_hz(48000.0))); // decay 0.7
 
 hat.trigger(1.0, cattools::tr808::hat_open);                // the control thread: a bang
 hat.process(triggers, out);   // the audio thread: two trigger channels in, interleaved, or
@@ -215,7 +219,7 @@ hat.process(out);             // no trigger signal, only bangs
 #include "cattools/tb303.h"
 
 cattools::tb303_voice<float> acid;                  // as tap.303~
-static_cast<void>(acid.prepare(48000.0, {}));      // its defaults; refused if not finite
+static_cast<void>(acid.prepare(cattools::tb303_spec{}.with_rate_hz(44100.0))); // its defaults at 44.1 kHz
 
 acid.note(36.0, 1.0);                               // the control thread: an accented C2
 acid.note(48.0, 0.0, true);                         // a slide to C3, the gate held
@@ -242,7 +246,7 @@ at 48 kHz, each file scaled to a peak of -1 dBFS. `build/tools/cattools_render_t
 `tools/render_spectral.cpp`, `tools/render_envelopes.cpp`, `tools/render_autowah.cpp`,
 `tools/render_ondes.cpp`, `tools/render_step_seq.cpp`).
 
-Or the stage alone, in a chain: `*cattools::tr808::kick<float>::from_spec({}, 48000.0) | catenae::gain<float, 1>{0.5f, 64}`.
+Or the stage alone, in a chain: `*cattools::tr808::kick<float>::from_spec({}) | catenae::gain<float, 1>{0.5f, 64}`.
 
 The host flushes subnormals to zero on its audio thread, as catenae assumes. CatTools has no
 license yet; what it carries from TapTools, and TapTools' license, are in `NOTICE.md`.

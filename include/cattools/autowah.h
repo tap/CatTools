@@ -104,6 +104,12 @@ struct autowah_spec {
     autowah_response  response    = autowah_response::lowpass;   ///< the node
     autowah_rectifier rectifier   = autowah_rectifier::fullwave; ///< the follower's
     double            smooth      = 20.0;                        ///< ms a change takes
+    double            rate_hz     = 48000.0;                     ///< the rate it runs at, frames per second
+
+    /// A copy with this `rate_hz`.
+    constexpr autowah_spec with_rate_hz(double value) const noexcept {
+        return catenae::with(*this, &autowah_spec::rate_hz, value);
+    }
 };
 
 
@@ -146,9 +152,9 @@ struct autowah_design {
     std::size_t          tail;        ///< frames to 1e-15
     std::size_t          practical;   ///< frames to 1e-6
 
-    /// The design of `spec` at `rate`, or `invalid_argument` where a number is not finite,
+    /// The design of `spec` at its rate, or `invalid_argument` where a number is not finite,
     /// `out_of_range` where the rate is not above 0. Values are held to their ranges.
-    static catenae::expected<autowah_design, catenae::status> from_spec(const autowah_spec& spec, double rate) noexcept;
+    static catenae::expected<autowah_design, catenae::status> from_spec(const autowah_spec& spec) noexcept;
 };
 
 
@@ -194,9 +200,9 @@ class autowah_stage : public catenae::one_to_one {
     explicit autowah_stage(const design_type& design) noexcept
     : m_design(design) {}
 
-    /// The envelope filter of `spec` at `rate`, or the designer's status. Outside the audio path.
-    static catenae::expected<autowah_stage, catenae::status> from_spec(const autowah_spec& spec, double rate) noexcept {
-        const auto design = design_type::from_spec(spec, rate);
+    /// The envelope filter of `spec` at its rate, or the designer's status. Outside the audio path.
+    static catenae::expected<autowah_stage, catenae::status> from_spec(const autowah_spec& spec) noexcept {
+        const auto design = design_type::from_spec(spec);
         if (!design) {
             return catenae::unexpected<catenae::status>(design.error());
         }
@@ -368,8 +374,8 @@ namespace detail {
 
 
 template <typename S>
-catenae::expected<autowah_design<S>, catenae::status> autowah_design<S>::from_spec(const autowah_spec& spec,
-                                                                                   double              rate) noexcept {
+catenae::expected<autowah_design<S>, catenae::status> autowah_design<S>::from_spec(const autowah_spec& spec) noexcept {
+    const double rate = spec.rate_hz;
     if (!(std::isfinite(spec.sensitivity) && std::isfinite(spec.attack) && std::isfinite(spec.decay)
           && std::isfinite(spec.bias) && std::isfinite(spec.range) && std::isfinite(spec.resonance)
           && std::isfinite(spec.drive) && std::isfinite(spec.gain) && std::isfinite(spec.mix)

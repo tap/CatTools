@@ -47,10 +47,10 @@ namespace cattools_compare {
                 if (b % 30 == 0 && b / 30 < 4) {
                     const auto p = spec_at(b / 30);
                     if (b == 0) {
-                        static_cast<void>(object->prepare(rate, p));
+                        static_cast<void>(object->prepare(p.with_rate_hz(rate)));
                     }
                     else {
-                        static_cast<void>(object->set(p));
+                        static_cast<void>(object->set(p.with_rate_hz(rate)));
                     }
                 }
                 object->process(catenae::span<const sample>(in.data() + b * k_block, k_block),

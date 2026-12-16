@@ -46,11 +46,17 @@ namespace tr808 {
 
     /// The clap's panel and its bends, TapTools' ranges, tap.808.clap~'s defaults.
     struct clap_spec {
-        clap_model    model = clap_model::clap; ///< the switch, CP/MA
-        double        level = 1.0;              ///< output level, 0 to 1 (VR17)
-        double        tail  = 1.0;              ///< bend: the reverberation's level, 0 to 2
-        double        drive = 0.0;              ///< bend: the VCA's saturation, 0 and above
-        std::uint64_t seed  = 1;                ///< the noise's seed
+        clap_model    model   = clap_model::clap; ///< the switch, CP/MA
+        double        level   = 1.0;              ///< output level, 0 to 1 (VR17)
+        double        tail    = 1.0;              ///< bend: the reverberation's level, 0 to 2
+        double        drive   = 0.0;              ///< bend: the VCA's saturation, 0 and above
+        std::uint64_t seed    = 1;                ///< the noise's seed
+        double        rate_hz = 48000.0;          ///< the rate it runs at, frames per second
+
+        /// A copy with this `rate_hz`.
+        constexpr clap_spec with_rate_hz(double value) const noexcept {
+            return catenae::with(*this, &clap_spec::rate_hz, value);
+        }
     };
 
 
@@ -71,9 +77,9 @@ namespace tr808 {
         std::uint64_t  seed;                  ///< the noise's
         std::size_t    practical_tail_frames; ///< 120 dB of the slowest part
 
-        /// The design of `spec` at `rate`, or `invalid_argument` where a number is not finite,
+        /// The design of `spec` at its rate, or `invalid_argument` where a number is not finite,
         /// `out_of_range` where the rate is not above 0. Values are held to their ranges.
-        static catenae::expected<clap_design, catenae::status> from_spec(const clap_spec& spec, double rate) noexcept;
+        static catenae::expected<clap_design, catenae::status> from_spec(const clap_spec& spec) noexcept;
     };
 
 
@@ -105,9 +111,9 @@ namespace tr808 {
         explicit constexpr clap(const design_type& design) noexcept
         : m_design(design) {}
 
-        /// The voice of `spec` at `rate`, or the designer's status. Outside the audio path.
-        static catenae::expected<clap, catenae::status> from_spec(const clap_spec& spec, double rate) noexcept {
-            const auto design = design_type::from_spec(spec, rate);
+        /// The voice of `spec` at its rate, or the designer's status. Outside the audio path.
+        static catenae::expected<clap, catenae::status> from_spec(const clap_spec& spec) noexcept {
+            const auto design = design_type::from_spec(spec);
             if (!design) {
                 return catenae::unexpected<catenae::status>(design.error());
             }
@@ -182,8 +188,8 @@ namespace tr808 {
 
 
     template <typename S>
-    catenae::expected<clap_design<S>, catenae::status> clap_design<S>::from_spec(const clap_spec& spec,
-                                                                                 double           rate) noexcept {
+    catenae::expected<clap_design<S>, catenae::status> clap_design<S>::from_spec(const clap_spec& spec) noexcept {
+        const double rate = spec.rate_hz;
         if (!all_finite(spec.level, spec.tail, spec.drive, rate)) {
             return catenae::unexpected<catenae::status>(catenae::status::invalid_argument);
         }

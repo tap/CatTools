@@ -129,10 +129,10 @@ namespace cattools_compare {
                 if (b % k_every == 0 && b / k_every < 4) {
                     const auto p = spec_at(variant, b / k_every);
                     if (b == 0) {
-                        static_cast<void>(object->prepare(rate, p));
+                        static_cast<void>(object->prepare(p.with_rate_hz(rate)));
                     }
                     else {
-                        static_cast<void>(object->set(p));
+                        static_cast<void>(object->set(p.with_rate_hz(rate)));
                     }
                 }
                 object->process(catenae::span<const S>(in.data() + 2 * b * k_block, 2 * k_block),

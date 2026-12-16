@@ -190,24 +190,24 @@ namespace cattools_compare {
             std::vector<S>             out(k_frames);
             for (std::size_t b = 0; b < k_blocks; ++b) {
                 if (b == 0) {
-                    static_cast<void>(row->prepare(k_rate, spec));
+                    static_cast<void>(row->prepare(spec.with_rate_hz(k_rate)));
                 }
                 else if (b == 100) {
                     spec.steps[3].velocity = 0.75;
-                    static_cast<void>(row->set(spec));
+                    static_cast<void>(row->set(spec.with_rate_hz(k_rate)));
                 }
                 else if (b == 300) {
                     spec = s.slots.recall(1, spec, apply_of(v));
-                    static_cast<void>(row->set(spec));
+                    static_cast<void>(row->set(spec.with_rate_hz(k_rate)));
                 }
                 else if (b == 600) {
                     spec.swing = 0.25;
                     spec.pulse = 3.0;
-                    static_cast<void>(row->set(spec));
+                    static_cast<void>(row->set(spec.with_rate_hz(k_rate)));
                 }
                 else if (b == 900 || b == 1000) {
                     spec.mute = b == 900;
-                    static_cast<void>(row->set(spec));
+                    static_cast<void>(row->set(spec.with_rate_hz(k_rate)));
                 }
                 row->process(catenae::span<const S>(in.data() + b * k_block, k_block),
                              catenae::span<S>(out.data() + b * k_block, k_block));
@@ -294,24 +294,24 @@ namespace cattools_compare {
             std::vector<S>          out(2 * k_frames);
             for (std::size_t b = 0; b < k_blocks; ++b) {
                 if (b == 0) {
-                    static_cast<void>(row->prepare(k_rate, spec));
+                    static_cast<void>(row->prepare(spec.with_rate_hz(k_rate)));
                 }
                 else if (b == 100) {
                     spec.steps[3] = {50.0, true, true, false};
-                    static_cast<void>(row->set(spec));
+                    static_cast<void>(row->set(spec.with_rate_hz(k_rate)));
                 }
                 else if (b == 300) {
                     spec = s.slots.recall(1, spec, apply_of(v));
-                    static_cast<void>(row->set(spec));
+                    static_cast<void>(row->set(spec.with_rate_hz(k_rate)));
                 }
                 else if (b == 600) {
                     spec.swing     = 0.25;
                     spec.transpose = 5.0;
-                    static_cast<void>(row->set(spec));
+                    static_cast<void>(row->set(spec.with_rate_hz(k_rate)));
                 }
                 else if (b == 900 || b == 1000) {
                     spec.mute = b == 900;
-                    static_cast<void>(row->set(spec));
+                    static_cast<void>(row->set(spec.with_rate_hz(k_rate)));
                 }
                 row->process(catenae::span<const S>(in.data() + b * k_block, k_block),
                              catenae::span<S>(out.data() + 2 * b * k_block, 2 * k_block));

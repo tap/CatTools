@@ -36,7 +36,7 @@
 /// | Refused    | a number not finite, `invalid_argument`; a rate not above 0, `out_of_range`          |
 /// | Not ported | a cutoff at signal rate                                                               |
 ///
-/// Not ported: a cutoff at signal rate, which waits on catenae's control input (its trial's T2).
+/// Not ported: a cutoff at signal rate, not yet moved to catenae's controls as the clean circuit's is.
 //
 // Copyright 2026 Timothy Place
 
@@ -73,6 +73,12 @@ struct svf_driven_spec {
     double   drive      = 0.0;               ///< dB, -24 to 24, into the filter
     int      oversample = 2;                 ///< 1, 2 or 4
     double   smooth     = 20.0;              ///< ms a change of a parameter takes
+    double   rate_hz    = 48000.0;           ///< the rate it runs at, frames per second
+
+    /// A copy with this `rate_hz`.
+    constexpr svf_driven_spec with_rate_hz(double value) const noexcept {
+        return catenae::with(*this, &svf_driven_spec::rate_hz, value);
+    }
 };
 
 
@@ -107,10 +113,9 @@ struct svf_driven_design {
         return 1 + per_section * i + n;
     }
 
-    /// The design of `spec` at `rate`, or `invalid_argument` where a number is not finite,
+    /// The design of `spec` at its rate, or `invalid_argument` where a number is not finite,
     /// `out_of_range` where the rate is not above 0. Values are held to their ranges.
-    static catenae::expected<svf_driven_design, catenae::status> from_spec(const svf_driven_spec& spec,
-                                                                           double                 rate) noexcept;
+    static catenae::expected<svf_driven_design, catenae::status> from_spec(const svf_driven_spec& spec) noexcept;
 };
 
 
@@ -152,10 +157,9 @@ class svf_driven_stage : public catenae::one_to_one {
     explicit svf_driven_stage(const design_type& design) noexcept
     : m_design(design) {}
 
-    /// The driven filter of `spec` at `rate`, or the designer's status. Outside the audio path.
-    static catenae::expected<svf_driven_stage, catenae::status> from_spec(const svf_driven_spec& spec,
-                                                                          double                 rate) noexcept {
-        const auto design = design_type::from_spec(spec, rate);
+    /// The driven filter of `spec` at its rate, or the designer's status. Outside the audio path.
+    static catenae::expected<svf_driven_stage, catenae::status> from_spec(const svf_driven_spec& spec) noexcept {
+        const auto design = design_type::from_spec(spec);
         if (!design) {
             return catenae::unexpected<catenae::status>(design.error());
         }
@@ -400,8 +404,9 @@ namespace detail {
 
 
 template <typename S>
-catenae::expected<svf_driven_design<S>, catenae::status> svf_driven_design<S>::from_spec(const svf_driven_spec& spec,
-                                                                                         double rate) noexcept {
+catenae::expected<svf_driven_design<S>, catenae::status>
+svf_driven_design<S>::from_spec(const svf_driven_spec& spec) noexcept {
+    const double rate = spec.rate_hz;
     if (!detail::svf_driven_finite(spec, rate)) {
         return catenae::unexpected<catenae::status>(catenae::status::invalid_argument);
     }

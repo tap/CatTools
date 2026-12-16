@@ -60,15 +60,21 @@ CATTOOLS_BEGIN_NAMESPACE
 
 /// tap.fuzz~'s attributes, in its units, at its defaults.
 struct fuzz_spec {
-    double gain       = 0.5;  ///< the first stage's drive, 0 (-12 dB) to 1 (36 dB)
-    double edge       = 0.5;  ///< the second stage's knee, 0 (soft) to 1 (near a corner)
-    double asymmetry  = 0.0;  ///< 0 (odd harmonics alone) to 1
-    double bass       = 0.0;  ///< -1 to 1, the low shelf's +-12 dB
-    double treble     = 0.0;  ///< -1 to 1, the high shelf's +-12 dB
-    double contrast   = 0.35; ///< 0 (flat) to 1 (the full 14 dB scoop)
-    double level      = 0.0;  ///< output, dB: -24 to 24
-    int    oversample = 4;    ///< 1, 2, 4 or 8
-    double smooth     = 20.0; ///< ms a change takes, 0 and above
+    double gain       = 0.5;     ///< the first stage's drive, 0 (-12 dB) to 1 (36 dB)
+    double edge       = 0.5;     ///< the second stage's knee, 0 (soft) to 1 (near a corner)
+    double asymmetry  = 0.0;     ///< 0 (odd harmonics alone) to 1
+    double bass       = 0.0;     ///< -1 to 1, the low shelf's +-12 dB
+    double treble     = 0.0;     ///< -1 to 1, the high shelf's +-12 dB
+    double contrast   = 0.35;    ///< 0 (flat) to 1 (the full 14 dB scoop)
+    double level      = 0.0;     ///< output, dB: -24 to 24
+    int    oversample = 4;       ///< 1, 2, 4 or 8
+    double smooth     = 20.0;    ///< ms a change takes, 0 and above
+    double rate_hz    = 48000.0; ///< the rate it runs at, frames per second
+
+    /// A copy with this `rate_hz`.
+    constexpr fuzz_spec with_rate_hz(double value) const noexcept {
+        return catenae::with(*this, &fuzz_spec::rate_hz, value);
+    }
 };
 
 
@@ -98,10 +104,10 @@ struct fuzz_design {
     cascade_oversampling<S> oversampler; ///< the factor and its doublings
     std::uint32_t           ramp_frames; ///< frames a change of the numbers takes
 
-    /// The design of `spec` at `rate`, or `invalid_argument` where a number is not finite,
+    /// The design of `spec` at its rate, or `invalid_argument` where a number is not finite,
     /// `out_of_range` where the rate is not above 0, or the cookbook's status. Values are held
     /// to their ranges.
-    static catenae::expected<fuzz_design, catenae::status> from_spec(const fuzz_spec& spec, double rate) noexcept;
+    static catenae::expected<fuzz_design, catenae::status> from_spec(const fuzz_spec& spec) noexcept;
 };
 
 
@@ -145,9 +151,9 @@ class fuzz_stage : public catenae::one_to_one {
     explicit fuzz_stage(const design_type& design) noexcept
     : m_design(design) {}
 
-    /// The fuzz of `spec` at `rate`, or the designer's status. Outside the audio path.
-    static catenae::expected<fuzz_stage, catenae::status> from_spec(const fuzz_spec& spec, double rate) noexcept {
-        const auto design = design_type::from_spec(spec, rate);
+    /// The fuzz of `spec` at its rate, or the designer's status. Outside the audio path.
+    static catenae::expected<fuzz_stage, catenae::status> from_spec(const fuzz_spec& spec) noexcept {
+        const auto design = design_type::from_spec(spec);
         if (!design) {
             return catenae::unexpected<catenae::status>(design.error());
         }
@@ -300,8 +306,8 @@ class fuzz_stage : public catenae::one_to_one {
 
 
 template <typename S>
-catenae::expected<fuzz_design<S>, catenae::status> fuzz_design<S>::from_spec(const fuzz_spec& spec,
-                                                                             double           rate) noexcept {
+catenae::expected<fuzz_design<S>, catenae::status> fuzz_design<S>::from_spec(const fuzz_spec& spec) noexcept {
+    const double rate = spec.rate_hz;
     if (!(std::isfinite(spec.gain) && std::isfinite(spec.edge) && std::isfinite(spec.asymmetry)
           && std::isfinite(spec.bass) && std::isfinite(spec.treble) && std::isfinite(spec.contrast)
           && std::isfinite(spec.level) && std::isfinite(spec.smooth) && std::isfinite(rate))) {

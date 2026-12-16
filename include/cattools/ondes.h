@@ -19,7 +19,7 @@
 /// up, the source running fast.
 ///
 /// The ribbon is the input's first channel, in semitones above A1, as tap.ondes~'s left inlet is: a
-/// control at signal rate is one more channel until catenae's control port is built, and a host
+/// control at signal rate is one more channel until it moves to catenae's controls, and a host
 /// with no ribbon signal gives its attribute as that channel, which TapTools does not ramp. The key
 /// is the input's second channel where `Signal` is set, read every frame, as the right inlet is;
 /// otherwise it is the design's, ramped over the smoothing time as `touche.h`'s is. The drive and
@@ -92,6 +92,12 @@ struct ondes_spec {
     double          level      = 0.25;                   ///< linear
     int             oversample = 4;                      ///< 1, 2, 4 or 8
     double          smooth     = 20.0;                   ///< ms the key, drive and level take
+    double          rate_hz    = 48000.0;                ///< the rate it runs at, frames per second
+
+    /// A copy with this `rate_hz`.
+    constexpr ondes_spec with_rate_hz(double value) const noexcept {
+        return catenae::with(*this, &ondes_spec::rate_hz, value);
+    }
 };
 
 
@@ -121,11 +127,11 @@ struct ondes_design {
 
     /// A design at the defaults at 48 kHz, as a host holds before it is prepared.
     ondes_design() noexcept
-    : ondes_design(*from_spec(ondes_spec{}, 48000.0)) {}
+    : ondes_design(*from_spec(ondes_spec{})) {}
 
-    /// The design of `spec` at `rate`, or `invalid_argument` where a number is not finite and
+    /// The design of `spec` at its rate, or `invalid_argument` where a number is not finite and
     /// `out_of_range` where the rate is not above 0. Values are held to their ranges.
-    static catenae::expected<ondes_design, catenae::status> from_spec(const ondes_spec& spec, double rate) noexcept;
+    static catenae::expected<ondes_design, catenae::status> from_spec(const ondes_spec& spec) noexcept;
 
   private:
     explicit ondes_design(decimator d) noexcept
@@ -168,9 +174,9 @@ class ondes_stage : public catenae::one_to_one {
     explicit ondes_stage(const design_type& design) noexcept
     : m_design(design) {}
 
-    /// The voice of `spec` at `rate`, or the designer's status. Outside the audio path.
-    static catenae::expected<ondes_stage, catenae::status> from_spec(const ondes_spec& spec, double rate) noexcept {
-        const auto design = design_type::from_spec(spec, rate);
+    /// The voice of `spec` at its rate, or the designer's status. Outside the audio path.
+    static catenae::expected<ondes_stage, catenae::status> from_spec(const ondes_spec& spec) noexcept {
+        const auto design = design_type::from_spec(spec);
         if (!design) {
             return catenae::unexpected<catenae::status>(design.error());
         }
@@ -320,8 +326,8 @@ class ondes_stage : public catenae::one_to_one {
 
 
 template <typename S>
-catenae::expected<ondes_design<S>, catenae::status> ondes_design<S>::from_spec(const ondes_spec& spec,
-                                                                               double            rate) noexcept {
+catenae::expected<ondes_design<S>, catenae::status> ondes_design<S>::from_spec(const ondes_spec& spec) noexcept {
+    const double rate = spec.rate_hz;
     if (!(std::isfinite(spec.key) && std::isfinite(spec.depth) && std::isfinite(spec.detect)
           && std::isfinite(spec.drive) && std::isfinite(spec.level) && std::isfinite(spec.smooth)
           && std::isfinite(rate))) {

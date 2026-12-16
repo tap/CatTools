@@ -49,13 +49,19 @@ namespace tr808 {
     /// The bass drum's panel and its circuit bends, TapTools' ranges, tap.808.kick~'s
     /// defaults.
     struct kick_spec {
-        double decay  = 0.5; ///< note length, 0 to 1 (VR6): about 70 ms to 2.4 s to -40 dB
-        double tone   = 0.5; ///< attack brightness, 0 to 1 (VR5)
-        double level  = 1.0; ///< output level, 0 to 1 (VR4)
-        double tuning = 1.0; ///< bend: pitch as a ratio of the stock ~49 Hz, 1/4 to 4
-        double pulse  = 1.0; ///< bend: trigger pulse width in ms, 0.05 to 50
-        double sigh   = 1.0; ///< bend: pitch-sigh depth, 0 to 1
-        double attack = 1.0; ///< bend: depth of the attack's frequency jump, 0 to 1
+        double decay   = 0.5;     ///< note length, 0 to 1 (VR6): about 70 ms to 2.4 s to -40 dB
+        double tone    = 0.5;     ///< attack brightness, 0 to 1 (VR5)
+        double level   = 1.0;     ///< output level, 0 to 1 (VR4)
+        double tuning  = 1.0;     ///< bend: pitch as a ratio of the stock ~49 Hz, 1/4 to 4
+        double pulse   = 1.0;     ///< bend: trigger pulse width in ms, 0.05 to 50
+        double sigh    = 1.0;     ///< bend: pitch-sigh depth, 0 to 1
+        double attack  = 1.0;     ///< bend: depth of the attack's frequency jump, 0 to 1
+        double rate_hz = 48000.0; ///< the rate it runs at, frames per second
+
+        /// A copy with this `rate_hz`.
+        constexpr kick_spec with_rate_hz(double value) const noexcept {
+            return catenae::with(*this, &kick_spec::rate_hz, value);
+        }
     };
 
 
@@ -76,9 +82,9 @@ namespace tr808 {
         std::int32_t   pulse_frames;          ///< the trigger pulse
         std::size_t    practical_tail_frames; ///< 120 dB of the slowest decay
 
-        /// The design of `spec` at `rate`, or `invalid_argument` where a number is not finite,
+        /// The design of `spec` at its rate, or `invalid_argument` where a number is not finite,
         /// `out_of_range` where the rate is not above 0. Values are held to their ranges.
-        static catenae::expected<kick_design, catenae::status> from_spec(const kick_spec& spec, double rate) noexcept;
+        static catenae::expected<kick_design, catenae::status> from_spec(const kick_spec& spec) noexcept;
     };
 
 
@@ -110,9 +116,9 @@ namespace tr808 {
         explicit constexpr kick(const design_type& design) noexcept
         : m_design(design) {}
 
-        /// The drum of `spec` at `rate`, or the designer's status. Outside the audio path.
-        static catenae::expected<kick, catenae::status> from_spec(const kick_spec& spec, double rate) noexcept {
-            const auto design = design_type::from_spec(spec, rate);
+        /// The drum of `spec` at its rate, or the designer's status. Outside the audio path.
+        static catenae::expected<kick, catenae::status> from_spec(const kick_spec& spec) noexcept {
+            const auto design = design_type::from_spec(spec);
             if (!design) {
                 return catenae::unexpected<catenae::status>(design.error());
             }
@@ -195,8 +201,8 @@ namespace tr808 {
 
 
     template <typename S>
-    catenae::expected<kick_design<S>, catenae::status> kick_design<S>::from_spec(const kick_spec& spec,
-                                                                                 double           rate) noexcept {
+    catenae::expected<kick_design<S>, catenae::status> kick_design<S>::from_spec(const kick_spec& spec) noexcept {
+        const double rate = spec.rate_hz;
         if (!all_finite(spec.decay, spec.tone, spec.level, spec.tuning, spec.pulse, spec.sigh, spec.attack, rate)) {
             return catenae::unexpected<catenae::status>(catenae::status::invalid_argument);
         }

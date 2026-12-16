@@ -300,8 +300,8 @@ namespace cattools_compare {
             for (std::size_t b = 0; b * k_block < k_frames; ++b) {
                 for (std::size_t c = 0; c < k_change_blocks.size(); ++c) {
                     if (k_change_blocks[c] == b) {
-                        const bool ok = c == 0 ? static_cast<bool>(v->prepare(rate, specs[c]))
-                                               : static_cast<bool>(v->set(specs[c]));
+                        const bool ok = c == 0 ? static_cast<bool>(v->prepare(specs[c].with_rate_hz(rate)))
+                                               : static_cast<bool>(v->set(specs[c].with_rate_hz(rate)));
                         if (!ok) {
                             std::printf("refused\n");
                         }

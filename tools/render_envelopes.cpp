@@ -99,8 +99,8 @@ int main(int argc, char** argv) {
     std::vector<float>    out;
     std::array<double, 2> phase{};
     for (const phrase& p : phrases) {
-        auto                                  env = *cattools::adsr_stage<float, 1>::from_spec(p.envelope, k_rate);
-        auto                                  amp = *cattools::vca_stage<float, 1>::from_spec(p.amplifier, k_rate);
+        auto env = *cattools::adsr_stage<float, 1>::from_spec(p.envelope.with_rate_hz(k_rate));
+        auto amp = *cattools::vca_stage<float, 1>::from_spec(p.amplifier.with_rate_hz(k_rate));
         cattools::adsr_stage<float, 1>::state env_st{};
         cattools::vca_stage<float, 1>::state  amp_st{};
         catenae::no_workspace                 none{};
@@ -114,13 +114,13 @@ int main(int argc, char** argv) {
 
         std::vector<float> envelope(frames);
         static_cast<void>(env.run(env_st, none, catenae::span<const float>(gate), catenae::span<float>(envelope)));
-        std::vector<float> in(2 * frames);
+        std::vector<float> gain(frames);
         for (std::size_t n = 0; n < frames; ++n) {
-            in[2 * n]     = saw[n];
-            in[2 * n + 1] = static_cast<float>(p.level) * envelope[n];
+            gain[n] = static_cast<float>(p.level) * envelope[n];
         }
         std::vector<float> y(frames);
-        static_cast<void>(amp.run(amp_st, none, catenae::span<const float>(in), catenae::span<float>(y)));
+        static_cast<void>(amp.run(amp_st, none, catenae::span<const float>(saw), catenae::span<float>(y),
+                                  catenae::span<const float>(gain)));
         out.insert(out.end(), y.begin(), y.end());
     }
     return cattools_tools::write_wav(dir + "/20_adsr_vca.wav", out) ? 0 : 1;

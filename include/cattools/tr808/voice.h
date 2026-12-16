@@ -1,8 +1,8 @@
 /// @file voice.h
 /// @brief `cattools::tr808::voice<Stage>`: what a host holds for any TR-808 voice.
 ///
-/// The object a Max wrapper of tap.808.<name>~ holds, written once for every voice: the rate
-/// given once to `prepare()`, the voice's spec (its panel and its bends) set on one control thread,
+/// The object a Max wrapper of tap.808.<name>~ holds, written once for every voice: the voice's
+/// spec (its panel, its bends and its rate) given first to `prepare()` and then set on one control thread,
 /// and the voice run a buffer at a time on one audio thread, from a trigger signal or from none. A
 /// spec is made into a design on the control thread and crosses to the audio thread through a
 /// catenae `mailbox`, newest winning, with two counts: of triggers (`trigger()`, a bang), each
@@ -34,6 +34,7 @@
 #include "catenae/mailbox.h"
 #include "catenae/span.h"
 #include "cattools/namespace.h"
+#include "cattools/support/numbers.h"
 
 CATTOOLS_BEGIN_NAMESPACE
 
@@ -69,15 +70,14 @@ namespace tr808 {
 
         /// The rate and the first spec, silent; the spec, or why it was refused, in which case
         /// the voice is not prepared. With the audio stopped.
-        catenae::expected<spec_type, status> prepare(double rate, const spec_type& first = {}) noexcept {
+        catenae::expected<spec_type, status> prepare(const spec_type& first = {}) noexcept {
             m_engine.reset();
             m_box.reset();
-            const auto design = design_type::from_spec(first, rate);
+            const auto design = design_type::from_spec(first);
             if (!design) {
                 return catenae::unexpected<status>(design.error());
             }
             m_engine.emplace(*design);
-            m_rate    = rate;
             m_spec    = first;
             m_design  = *design;
             m_fired   = {};
@@ -87,14 +87,18 @@ namespace tr808 {
         }
 
         /// A new spec, from the next buffer; the spec, or why it was refused, in which case
-        /// nothing changes. On the control thread, after `prepare()`.
+        /// nothing changes. A new rate is a fresh start, as a clear is. On the control thread,
+        /// after `prepare()`.
         catenae::expected<spec_type, status> set(const spec_type& next) noexcept {
             if (!m_engine) {
                 return catenae::unexpected<status>(status::unsupported);
             }
-            const auto design = design_type::from_spec(next, m_rate);
+            const auto design = design_type::from_spec(next);
             if (!design) {
                 return catenae::unexpected<status>(design.error());
+            }
+            if (detail::differs(next.rate_hz, m_spec.rate_hz)) {
+                ++m_cleared;
             }
             m_spec   = next;
             m_design = *design;
@@ -107,9 +111,9 @@ namespace tr808 {
             return m_spec;
         }
 
-        /// The rate `prepare()` was given.
+        /// The rate of the spec last set.
         double sample_rate() const noexcept {
-            return m_rate;
+            return m_spec.rate_hz;
         }
 
         /// Fire trigger `which` (0, or 1 for a hi-hat's open) with `accent`, 0 to 1, before the
@@ -213,7 +217,6 @@ namespace tr808 {
         std::array<std::uint32_t, triggers>                    m_fired{};
         std::array<double, triggers>                           m_accent{};
         std::uint32_t                                          m_cleared = 0;
-        double                                                 m_rate    = 0.0;
     };
 
 } // namespace tr808

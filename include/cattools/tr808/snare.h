@@ -43,12 +43,18 @@ namespace tr808 {
 
     /// The snare's panel and its bends, TapTools' ranges, tap.808.snare~'s defaults.
     struct snare_spec {
-        double        tone   = 0.5; ///< resonator balance, 0 (fundamental) to 1 (harmonic) (VR8)
-        double        snappy = 0.5; ///< the noise path's depth, 0 to 1 (VR9)
-        double        level  = 1.0; ///< output level, 0 to 1 (VR7)
-        double        tuning = 1.0; ///< bend: pitch as a ratio of the stock, 1/4 to 4
-        double        drive  = 0.0; ///< bend: the snappy VCA's saturation, 0 (linear) and above
-        std::uint64_t seed   = 1;   ///< the noise's seed
+        double        tone    = 0.5;     ///< resonator balance, 0 (fundamental) to 1 (harmonic) (VR8)
+        double        snappy  = 0.5;     ///< the noise path's depth, 0 to 1 (VR9)
+        double        level   = 1.0;     ///< output level, 0 to 1 (VR7)
+        double        tuning  = 1.0;     ///< bend: pitch as a ratio of the stock, 1/4 to 4
+        double        drive   = 0.0;     ///< bend: the snappy VCA's saturation, 0 (linear) and above
+        std::uint64_t seed    = 1;       ///< the noise's seed
+        double        rate_hz = 48000.0; ///< the rate it runs at, frames per second
+
+        /// A copy with this `rate_hz`.
+        constexpr snare_spec with_rate_hz(double value) const noexcept {
+            return catenae::with(*this, &snare_spec::rate_hz, value);
+        }
     };
 
 
@@ -69,9 +75,9 @@ namespace tr808 {
         std::uint64_t  seed;                  ///< the noise's
         std::size_t    practical_tail_frames; ///< 120 dB of the fundamental
 
-        /// The design of `spec` at `rate`, or `invalid_argument` where a number is not finite,
+        /// The design of `spec` at its rate, or `invalid_argument` where a number is not finite,
         /// `out_of_range` where the rate is not above 0. Values are held to their ranges.
-        static catenae::expected<snare_design, catenae::status> from_spec(const snare_spec& spec, double rate) noexcept;
+        static catenae::expected<snare_design, catenae::status> from_spec(const snare_spec& spec) noexcept;
     };
 
 
@@ -101,9 +107,9 @@ namespace tr808 {
         explicit constexpr snare(const design_type& design) noexcept
         : m_design(design) {}
 
-        /// The drum of `spec` at `rate`, or the designer's status. Outside the audio path.
-        static catenae::expected<snare, catenae::status> from_spec(const snare_spec& spec, double rate) noexcept {
-            const auto design = design_type::from_spec(spec, rate);
+        /// The drum of `spec` at its rate, or the designer's status. Outside the audio path.
+        static catenae::expected<snare, catenae::status> from_spec(const snare_spec& spec) noexcept {
+            const auto design = design_type::from_spec(spec);
             if (!design) {
                 return catenae::unexpected<catenae::status>(design.error());
             }
@@ -160,8 +166,8 @@ namespace tr808 {
 
 
     template <typename S>
-    catenae::expected<snare_design<S>, catenae::status> snare_design<S>::from_spec(const snare_spec& spec,
-                                                                                   double            rate) noexcept {
+    catenae::expected<snare_design<S>, catenae::status> snare_design<S>::from_spec(const snare_spec& spec) noexcept {
+        const double rate = spec.rate_hz;
         if (!all_finite(spec.tone, spec.snappy, spec.level, spec.tuning, spec.drive, rate)) {
             return catenae::unexpected<catenae::status>(catenae::status::invalid_argument);
         }

@@ -17,7 +17,7 @@
 /// Where `Signal` is not set the position is the design's, and a change ramps to it in position
 /// over the smoothing time, as TapTools' attribute does; where it is set, the position is one more
 /// channel of the input after the audio's, as tap.touche~'s right inlet is, read every frame, and a
-/// control at signal rate is one more channel until catenae's control port is built. A change of
+/// control at signal rate is one more channel until it moves to catenae's controls. A change of
 /// the column (the travel or the force) applies from the next call. In `double` every expression
 /// is TapTools', its curve's table the same numbers; in `float` the lookup runs in `float` over the
 /// table rounded to `float`. A frame calls nothing of the maths library.
@@ -118,6 +118,12 @@ struct touche_spec {
     double      position = 0.0;                       ///< 0 to 1 of the travel; at rest, silent
     touche_mode mode     = touche_mode::displacement; ///< the column
     double      smooth   = 20.0;                      ///< ms a change of the position takes
+    double      rate_hz  = 48000.0;                   ///< the rate it runs at, frames per second
+
+    /// A copy with this `rate_hz`.
+    constexpr touche_spec with_rate_hz(double value) const noexcept {
+        return catenae::with(*this, &touche_spec::rate_hz, value);
+    }
 };
 
 
@@ -141,9 +147,9 @@ struct touche_design {
     touche_mode            mode;        ///< the column
     std::uint32_t          ramp_frames; ///< frames a change of the position takes
 
-    /// The design of `spec` at `rate`, or `invalid_argument` where a number is not finite and
+    /// The design of `spec` at its rate, or `invalid_argument` where a number is not finite and
     /// `out_of_range` where the rate is not above 0. The position is held to 0 to 1.
-    static catenae::expected<touche_design, catenae::status> from_spec(const touche_spec& spec, double rate) noexcept;
+    static catenae::expected<touche_design, catenae::status> from_spec(const touche_spec& spec) noexcept;
 };
 
 
@@ -173,9 +179,9 @@ class touche_stage : public catenae::one_to_one {
     explicit touche_stage(const design_type& design) noexcept
     : m_design(design) {}
 
-    /// The key of `spec` at `rate`, or the designer's status. Outside the audio path.
-    static catenae::expected<touche_stage, catenae::status> from_spec(const touche_spec& spec, double rate) noexcept {
-        const auto design = design_type::from_spec(spec, rate);
+    /// The key of `spec` at its rate, or the designer's status. Outside the audio path.
+    static catenae::expected<touche_stage, catenae::status> from_spec(const touche_spec& spec) noexcept {
+        const auto design = design_type::from_spec(spec);
         if (!design) {
             return catenae::unexpected<catenae::status>(design.error());
         }
@@ -358,8 +364,8 @@ const touche_curve<S>& touche_curve<S>::of(touche_mode mode) noexcept {
 
 
 template <typename S>
-catenae::expected<touche_design<S>, catenae::status> touche_design<S>::from_spec(const touche_spec& spec,
-                                                                                 double             rate) noexcept {
+catenae::expected<touche_design<S>, catenae::status> touche_design<S>::from_spec(const touche_spec& spec) noexcept {
+    const double rate = spec.rate_hz;
     if (!(std::isfinite(spec.position) && std::isfinite(spec.smooth) && std::isfinite(rate))) {
         return catenae::unexpected<catenae::status>(catenae::status::invalid_argument);
     }

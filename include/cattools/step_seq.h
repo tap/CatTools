@@ -90,12 +90,18 @@ struct note_step {
 
 /// tap.808.seq~'s attributes and pattern.
 struct trigger_row_spec {
-    int                                     length = 16;            ///< steps, 1 to 64
-    std::array<trigger_step, seq_max_steps> steps{};                ///< the pattern
-    double                                  swing = 0.0;            ///< 0 to 1
-    seq_apply                               apply = seq_apply::now; ///< when this pattern takes over
-    double                                  pulse = 0.0;            ///< ms an impulse holds; 0 is a frame
-    bool                                    mute  = false;          ///< silence, the clock running
+    int                                     length = 16;              ///< steps, 1 to 64
+    std::array<trigger_step, seq_max_steps> steps{};                  ///< the pattern
+    double                                  swing   = 0.0;            ///< 0 to 1
+    seq_apply                               apply   = seq_apply::now; ///< when this pattern takes over
+    double                                  pulse   = 0.0;            ///< ms an impulse holds; 0 is a frame
+    bool                                    mute    = false;          ///< silence, the clock running
+    double                                  rate_hz = 48000.0;        ///< the rate it runs at, frames per second
+
+    /// A copy with this `rate_hz`.
+    constexpr trigger_row_spec with_rate_hz(double value) const noexcept {
+        return catenae::with(*this, &trigger_row_spec::rate_hz, value);
+    }
 };
 
 
@@ -107,6 +113,12 @@ struct note_row_spec {
     seq_apply                            apply     = seq_apply::now; ///< when this pattern takes over
     double                               transpose = 0.0;            ///< semitones
     bool                                 mute      = false;          ///< the gate shut, the clock running
+    double                               rate_hz   = 48000.0;        ///< the rate it runs at, frames per second
+
+    /// A copy with this `rate_hz`.
+    constexpr note_row_spec with_rate_hz(double value) const noexcept {
+        return catenae::with(*this, &note_row_spec::rate_hz, value);
+    }
 };
 
 
@@ -258,10 +270,10 @@ struct trigger_row_design {
     std::int32_t                         pulse_frames; ///< frames an impulse holds, at least 1
     bool                                 mute;         ///< silence
 
-    /// The design of `spec` at `rate`, or `invalid_argument` where a number is not finite and
+    /// The design of `spec` at its rate, or `invalid_argument` where a number is not finite and
     /// `out_of_range` where the rate is not above 0. Values are held to their ranges.
-    static catenae::expected<trigger_row_design, catenae::status> from_spec(const trigger_row_spec& spec,
-                                                                            double                  rate) noexcept {
+    static catenae::expected<trigger_row_design, catenae::status> from_spec(const trigger_row_spec& spec) noexcept {
+        const double rate = spec.rate_hz;
         if (!(std::isfinite(spec.swing) && std::isfinite(spec.pulse) && std::isfinite(rate))) {
             return catenae::unexpected<catenae::status>(catenae::status::invalid_argument);
         }
@@ -317,11 +329,11 @@ class trigger_row_stage : public catenae::one_to_one {
     /// A temporary design: refused, the view would outlive it.
     explicit trigger_row_stage(const design_type&&) = delete;
 
-    /// The row of `spec` at `rate`, its design written into `storage`, which the stage views; or
+    /// The row of `spec` at its rate, its design written into `storage`, which the stage views; or
     /// the designer's status. Outside the audio path.
-    static catenae::expected<trigger_row_stage, catenae::status> from_spec(const trigger_row_spec& spec, double rate,
-                                                                           design_type& storage) noexcept {
-        const auto design = design_type::from_spec(spec, rate);
+    static catenae::expected<trigger_row_stage, catenae::status> from_spec(const trigger_row_spec& spec,
+                                                                           design_type&            storage) noexcept {
+        const auto design = design_type::from_spec(spec);
         if (!design) {
             return catenae::unexpected<catenae::status>(design.error());
         }
@@ -427,10 +439,10 @@ struct note_row_design {
     S                                 transpose; ///< semitones
     bool                              mute;      ///< the gate shut
 
-    /// The design of `spec` at `rate`, or `invalid_argument` where a number is not finite and
+    /// The design of `spec` at its rate, or `invalid_argument` where a number is not finite and
     /// `out_of_range` where the rate is not above 0. Values are held to their ranges.
-    static catenae::expected<note_row_design, catenae::status> from_spec(const note_row_spec& spec,
-                                                                         double               rate) noexcept {
+    static catenae::expected<note_row_design, catenae::status> from_spec(const note_row_spec& spec) noexcept {
+        const double rate = spec.rate_hz;
         if (!(std::isfinite(spec.swing) && std::isfinite(spec.transpose) && std::isfinite(rate))) {
             return catenae::unexpected<catenae::status>(catenae::status::invalid_argument);
         }
@@ -485,11 +497,11 @@ class note_row_stage : public catenae::one_to_one {
     /// A temporary design: refused, the view would outlive it.
     explicit note_row_stage(const design_type&&) = delete;
 
-    /// The row of `spec` at `rate`, its design written into `storage`, which the stage views; or
+    /// The row of `spec` at its rate, its design written into `storage`, which the stage views; or
     /// the designer's status. Outside the audio path.
-    static catenae::expected<note_row_stage, catenae::status> from_spec(const note_row_spec& spec, double rate,
-                                                                        design_type& storage) noexcept {
-        const auto design = design_type::from_spec(spec, rate);
+    static catenae::expected<note_row_stage, catenae::status> from_spec(const note_row_spec& spec,
+                                                                        design_type&         storage) noexcept {
+        const auto design = design_type::from_spec(spec);
         if (!design) {
             return catenae::unexpected<catenae::status>(design.error());
         }

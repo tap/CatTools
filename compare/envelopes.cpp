@@ -66,7 +66,8 @@ namespace cattools_compare {
 
 
         /// A CatTools host `Object` over the interleaved `x`, `in_ch` channels in and one out, the
-        /// spec `spec_at(change)` before blocks 0, `every`, 2 `every` and 3 `every`.
+        /// spec `spec_at(change)` before blocks 0, `every`, 2 `every` and 3 `every`. Where the
+        /// object takes a control, `x`'s last channel is that control, as TapTools' last inlet.
         template <typename Object, typename SpecAt>
         std::vector<double> cattools_output(double rate, const std::vector<double>& x, std::size_t in_ch,
                                             std::size_t every, SpecAt spec_at) {
@@ -78,14 +79,27 @@ namespace cattools_compare {
                 if (b % every == 0 && b / every < 4) {
                     const auto p = spec_at(b / every);
                     if (b == 0) {
-                        static_cast<void>(object->prepare(rate, p));
+                        static_cast<void>(object->prepare(p.with_rate_hz(rate)));
                     }
                     else {
-                        static_cast<void>(object->set(p));
+                        static_cast<void>(object->set(p.with_rate_hz(rate)));
                     }
                 }
-                object->process(catenae::span<const sample>(in.data() + b * k_block * in_ch, k_block * in_ch),
-                                catenae::span<sample>(out.data() + b * k_block, k_block));
+                if constexpr (Object::takes_control) {
+                    std::array<sample, k_block> audio{};
+                    std::array<sample, k_block> control{};
+                    for (std::size_t n = 0; n < k_block; ++n) {
+                        audio[n]   = in[(b * k_block + n) * in_ch];
+                        control[n] = in[(b * k_block + n) * in_ch + in_ch - 1];
+                    }
+                    object->process(catenae::span<const sample>(audio),
+                                    catenae::span<sample>(out.data() + b * k_block, k_block),
+                                    catenae::span<const sample>(control));
+                }
+                else {
+                    object->process(catenae::span<const sample>(in.data() + b * k_block * in_ch, k_block * in_ch),
+                                    catenae::span<sample>(out.data() + b * k_block, k_block));
+                }
             }
             return std::vector<double>(out.begin(), out.end());
         }
