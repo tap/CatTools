@@ -15,7 +15,7 @@ if(NOT EXISTS "${_cattools_dsptap}/include/tap/dsp")
 endif()
 
 add_executable(cattools_compare compare_with_taptools.cpp svf.cpp tr808.cpp ladders.cpp tb303.cpp distortions.cpp spectral.cpp envelopes.cpp autowah.cpp ondes.cpp step_seq.cpp)
-target_link_libraries(cattools_compare PRIVATE cattools::cattools catenae::trap_handler catenae_contraction)
+target_link_libraries(cattools_compare PRIVATE cattools::cattools catenae::trap_handler catenae::contraction)
 target_include_directories(cattools_compare SYSTEM PRIVATE "${CATTOOLS_TAPTOOLS}/include" "${_cattools_dsptap}/include")
 set_target_properties(cattools_compare PROPERTIES CXX_STANDARD 20 CXX_STANDARD_REQUIRED ON)
 add_test(NAME compare.TheObjectsAreTapToolsKernels COMMAND cattools_compare)

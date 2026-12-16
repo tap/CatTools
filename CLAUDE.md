@@ -53,7 +53,7 @@ through a catenae `mailbox`, and `process()` on one audio thread.
   says so.
 - **catenae's stage contract holds for every stage.** `tests/test_stage_contract.cpp` forms
   `catenae::stage_traits` for each stage in `float` and `double` and runs catenae's generic
-  harness over it (`submodules/catenae/tests/support/catenae_test/harness.h`); a new stage joins
+  harness over it (`catenae_test/harness.h`, from `catenae::test_support`); a new stage joins
   its list. A configuration is at most 512 bytes: a filter no setting changes is a constant
   (`tools/oversampling_tables.cpp` writes the oversamplers', checked on Linux by
   `tools.OversamplingTablesAreTheGeneratorsOutput`), and a design past the budget (the vocoder's
@@ -65,9 +65,18 @@ through a catenae `mailbox`, and `process()` on one audio thread.
   start, as a clear is; a circuit block's or an oversampler's factory over bare numbers is
   `build()`; what one call passes is a *buffer*, and a chain's own division of it a *chunk*.
 - A measured number is quoted with the command that reproduces it.
+- **A library written on catenae**, as catenae offers one (its `docs/contracts/outside.md`, public
+  and provisional). CatTools' namespace holds an inline namespace named by catenae's check level,
+  `CATENAE_CHECKS_NAMESPACE` (`cattools/namespace.h`), so `cattools::ladder_filter` is
+  `cattools::boundary::ladder_filter` or `cattools::audit::ladder_filter`, as catenae's own names
+  are. The battery uses catenae's test support (`CATENAE_TEST_SUPPORT`, `cmake/catenae_testing.cmake`):
+  one image that `catenae_add_test_image()` makes, over `catenae::test_support` and
+  `catenae::check_trap`, with GoogleTest at catenae's pin. Nothing names `catenae::detail` or a
+  private target of catenae's: what catenae does not offer is raised there, not reached for.
 - C++17, no exceptions, no RTTI, no heap; warnings are errors under catenae's own sets
-  (`cattools_strict` links `catenae_test_warnings`: GCC's, Clang's `-Weverything` less its list,
-  MSVC's `/W4` and more). A float is compared with `detail::differs` (`support/numbers.h`), which
+  (`cattools_strict` links `catenae::test_warnings`, `catenae::no_exceptions` and
+  `catenae::contraction`, with `CATENAE_WERROR` on where the battery is built: GCC's, Clang's
+  `-Weverything` less its list, MSVC's `/W4` and more). A float is compared with `detail::differs` (`support/numbers.h`), which
   is IEEE `!=` without `-Wfloat-equal`. The banner is
   `// Copyright 2026 Timothy Place`; no license is chosen, so no SPDX line and no license file.
   What is carried from TapTools is recorded in `NOTICE.md` with its commit.

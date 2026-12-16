@@ -7,8 +7,7 @@
 foreach(_tool tr808 acid drive spectral envelopes autowah ondes step_seq)
     add_executable(cattools_render_${_tool} render_${_tool}.cpp "${PROJECT_SOURCE_DIR}/tests/support/flush_to_zero.cpp")
     target_include_directories(cattools_render_${_tool} PRIVATE "${PROJECT_SOURCE_DIR}/tests")
-    target_link_libraries(cattools_render_${_tool} PRIVATE cattools::cattools catenae::trap_handler catenae_contraction
-                                                           cattools_strict)
+    target_link_libraries(cattools_render_${_tool} PRIVATE cattools::cattools catenae::trap_handler cattools_strict)
     # The tools write files with the standard library's fopen, which MSVC calls unsafe.
     if(MSVC)
         target_compile_definitions(cattools_render_${_tool} PRIVATE _CRT_SECURE_NO_WARNINGS)

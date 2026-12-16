@@ -259,6 +259,11 @@ at 48 kHz, each file scaled to a peak of -1 dBFS. `build/tools/cattools_render_t
 `tools/render_spectral.cpp`, `tools/render_envelopes.cpp`, `tools/render_autowah.cpp`,
 `tools/render_ondes.cpp`, `tools/render_step_seq.cpp`).
 
+CatTools is a library written on catenae as catenae offers one (its `docs/contracts/outside.md`):
+its names stand in an inline namespace that catenae's check level names, `cattools::boundary` or
+`cattools::audit`, written `cattools::` all the same, and its battery is built with catenae's
+test support (`CATENAE_TEST_SUPPORT`).
+
 Or the stage alone, in a chain: `*cattools::tr808::kick<float>::from_spec({}) | catenae::gain<float, 1>{0.5f, 64}`.
 
 The host flushes subnormals to zero on its audio thread, as catenae assumes. CatTools has no
