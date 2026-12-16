@@ -15,16 +15,19 @@
 /// intensity follows the position and not the gesture's speed, so the law has no memory.
 ///
 /// Where `Signal` is not set the position is the design's, and a change ramps to it in position
-/// over the smoothing time, as TapTools' attribute does; where it is set, the position is one more
-/// channel of the input after the audio's, as tap.touche~'s right inlet is, read every frame, and a
-/// control at signal rate is one more channel until it moves to catenae's controls. A change of
-/// the column (the travel or the force) applies from the next call. In `double` every expression
-/// is TapTools', its curve's table the same numbers; in `float` the lookup runs in `float` over the
-/// table rounded to `float`. A frame calls nothing of the maths library.
+/// over the smoothing time, as TapTools' attribute does; where it is set, the position is a control
+/// of catenae's `unit::level`, 0 to 1 of the travel, read every frame, as tap.touche~'s right inlet
+/// is, and `run_held` carries on at the last frame's position, or the design's before any frame. A
+/// position is held to 0 to 1 and one that is not a number is 0, silence, where TapTools passes it
+/// on. A change of the column (the travel or the force) applies from the next call. In `double`
+/// every expression is TapTools', its curve's table the same numbers; in `float` the lookup runs in
+/// `float` over the table rounded to `float`. A frame calls nothing of the maths library.
 ///
 /// | Contract   |                                                                                     |
 /// |------------|-------------------------------------------------------------------------------------|
-/// | Ports      | `port<S, Ch>` in, then the position where `Signal`; `port<S, Ch>` out, interleaved   |
+/// | Ports      | `port<S, Ch>` in and out, interleaved, in place                                      |
+/// | Controls   | where `Signal`, the position, `unit::level`, 0 to 1, 0 for not a number; held, the    |
+/// |            | last frame's, at rest the design's                                                    |
 /// | Spec       | position 0 to 1; the column, travel or force; smoothing ms                            |
 /// | Formats    | `float` and `double`                                                                 |
 /// | Latency    | exact: 0                                                                              |
@@ -51,6 +54,7 @@
 #include "catenae/stage.h"
 #include "cattools/host.h"
 #include "cattools/namespace.h"
+#include "cattools/support/numbers.h"
 #include "cattools/support/ramp.h"
 
 CATTOOLS_BEGIN_NAMESPACE
@@ -153,26 +157,41 @@ struct touche_design {
 };
 
 
-/// tap.touche~ over `Ch` interleaved channels, one key on all of them; the position the design's,
-/// or a channel of the input after the audio's where `Signal` is set.
-template <typename S, std::size_t Ch, bool Signal = false>
-class touche_stage : public catenae::one_to_one {
-    static constexpr std::size_t k_in_width = Signal ? Ch + 1 : Ch;
+namespace detail {
 
+    /// Nothing where the key's position is its design's.
+    template <typename S, bool Signal>
+    struct position_controls {};
+
+
+    /// Where it is a signal, one control of catenae's `unit::level`, 0 to 1 of the travel.
+    template <typename S>
+    struct position_controls<S, true> {
+        using controls = catenae::control_list<catenae::control_port_for<S, catenae::unit::level>>; ///< the position
+    };
+
+} // namespace detail
+
+
+/// tap.touche~ over `Ch` interleaved channels, one key on all of them; the position the design's,
+/// or a control of `unit::level` where `Signal` is set.
+template <typename S, std::size_t Ch, bool Signal = false>
+class touche_stage : public catenae::one_to_one, public detail::position_controls<S, Signal> {
   public:
-    using input_port                                  = catenae::port<S, k_in_width>; ///< the audio, then the position
-    using output_port                                 = catenae::port<S, Ch>;         ///< the audio, scaled by the key
-    using workspace                                   = catenae::no_workspace;        ///< nothing
-    using sample_type                                 = S;                            ///< its type
-    using design_type                                 = touche_design<S>;             ///< what it runs
-    using spec_type                                   = touche_spec;                  ///< what a design is made from
-    static constexpr bool           is_in_place       = !Signal;
+    using input_port                                  = catenae::port<S, Ch>;  ///< the audio
+    using output_port                                 = catenae::port<S, Ch>;  ///< the audio, scaled by the key
+    using workspace                                   = catenae::no_workspace; ///< nothing
+    using sample_type                                 = S;                     ///< its type
+    using design_type                                 = touche_design<S>;      ///< what it runs
+    using spec_type                                   = touche_spec;           ///< what a design is made from
+    static constexpr bool           is_in_place       = true;
     static constexpr bool           has_exact_latency = true;
     static constexpr catenae::ratio exact_latency{0, 1}; ///< none
 
     /// The stage's memory: the position it stands at.
     struct state {
-        coefficient_ramp<S, 1> ramp; ///< the position, ramping to the design's
+        coefficient_ramp<S, 1> ramp; ///< the position: ramping to the design's, or a control's last
+        S                      rest; ///< the design's position it last took up, where `Signal`
     };
 
     /// A key of `design`.
@@ -202,6 +221,7 @@ class touche_stage : public catenae::one_to_one {
     void reset(state& st) const noexcept {
         st = state{};
         st.ramp.snap({m_design.position});
+        st.rest = m_design.position;
     }
 
     /// None.
@@ -225,33 +245,67 @@ class touche_stage : public catenae::one_to_one {
     }
 
     /// The audio in `in` scaled by the key into `out`.
+    template <bool B = Signal, std::enable_if_t<!B, int> = 0>
     std::size_t run(state& st, workspace&, catenae::span<const S> in, catenae::span<S> out) const noexcept {
-        const std::size_t      frames = std::min(in.size() / k_in_width, out.size() / Ch);
+        const std::size_t      frames = std::min(in.size(), out.size()) / Ch;
         const touche_curve<S>& curve  = *m_design.curve;
-        if (!Signal) {
-            st.ramp.follow({m_design.position}, m_design.ramp_frames);
-        }
+        st.ramp.follow({m_design.position}, m_design.ramp_frames);
         for (std::size_t n = 0; n < frames; ++n) {
-            S gain;
-            if (Signal) {
-                // Read at the signal's position; the ramp held there, so a later design moves
-                // on from it.
-                const S p = std::clamp(in[n * k_in_width + Ch], S(0), S(1));
-                st.ramp.snap({p});
-                gain = curve.at(p);
-            }
-            else {
-                st.ramp.tick();
-                gain = curve.at(st.ramp.current[0]);
-            }
-            for (std::size_t c = 0; c < Ch; ++c) {
-                out[n * Ch + c] = in[n * k_in_width + c] * gain;
-            }
+            st.ramp.tick();
+            scale(in, out, n, curve.at(st.ramp.current[0]));
         }
         return frames;
     }
 
+    /// The same, the key at each frame's position in `position`.
+    template <bool B = Signal, std::enable_if_t<B, int> = 0>
+    std::size_t run(state& st, workspace&, catenae::span<const S> in, catenae::span<S> out,
+                    catenae::span<const S> position) const noexcept {
+        const std::size_t      frames = std::min(in.size(), out.size()) / Ch;
+        const touche_curve<S>& curve  = *m_design.curve;
+        take_up(st);
+        for (std::size_t n = 0; n < frames; ++n) {
+            const S p = held_position(position[n]);
+            st.ramp.snap({p});
+            scale(in, out, n, curve.at(p));
+        }
+        return frames;
+    }
+
+    /// The same with the position held: the last frame's, or the design's.
+    template <bool B = Signal, std::enable_if_t<B, int> = 0>
+    std::size_t run_held(state& st, workspace&, catenae::span<const S> in, catenae::span<S> out) const noexcept {
+        const std::size_t frames = std::min(in.size(), out.size()) / Ch;
+        take_up(st);
+        const S gain = m_design.curve->at(st.ramp.current[0]);
+        for (std::size_t n = 0; n < frames; ++n) {
+            scale(in, out, n, gain);
+        }
+        return frames;
+    }
+
+    /// The position a control's value gives: held to 0 to 1, and 0, silence, for one that is not
+    /// a number.
+    static S held_position(S p) noexcept {
+        return p >= S(0) ? (p <= S(1) ? p : S(1)) : S(0);
+    }
+
   private:
+    // A new design's position takes over from the control's last value.
+    void take_up(state& st) const noexcept {
+        if (detail::differs(m_design.position, st.rest)) {
+            st.rest = m_design.position;
+            st.ramp.snap({st.rest});
+        }
+    }
+
+    // Frame `n` of `in` times `gain` into `out`.
+    static void scale(catenae::span<const S> in, catenae::span<S> out, std::size_t n, S gain) noexcept {
+        for (std::size_t c = 0; c < Ch; ++c) {
+            out[n * Ch + c] = in[n * Ch + c] * gain;
+        }
+    }
+
     design_type m_design;
 };
 

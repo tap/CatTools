@@ -51,6 +51,38 @@ namespace {
     }
 
 
+    /// A voice of `spec` over the ribbon `semis`, semitones above A1, and the key `key` where the
+    /// voice takes it, in buffers of `buffer` frames from rest.
+    template <typename Voice>
+    std::vector<typename Voice::sample_type>
+    voice_in_blocks(const typename Voice::spec_type& spec, const std::vector<typename Voice::sample_type>& semis,
+                    const std::vector<typename Voice::sample_type>& key = {}, std::size_t buffer = 64) {
+        using sample     = typename Voice::sample_type;
+        const auto voice = Voice::from_spec(spec.with_rate_hz(k_rate));
+        EXPECT_TRUE(voice.has_value());
+        auto st = std::make_unique<typename Voice::state>();
+        voice->reset(*st);
+        std::vector<sample> octaves(semis.size());
+        for (std::size_t n = 0; n < semis.size(); ++n) {
+            octaves[n] = (semis[n] - voice->design().semitones) / sample(12);
+        }
+        std::vector<sample> y(semis.size());
+        for (std::size_t at = 0; at < semis.size(); at += buffer) {
+            const std::size_t                 n = std::min(buffer, semis.size() - at);
+            const catenae::span<sample>       out(y.data() + at, n);
+            const catenae::span<const sample> ribbon(octaves.data() + at, n);
+            if constexpr (cattools::detail::ondes_controls<sample, true>::controls::size
+                          == catenae::generator_traits<Voice>::controls::size) {
+                voice->generate(*st, out, ribbon, catenae::span<const sample>(key.data() + at, n));
+            }
+            else {
+                voice->generate(*st, out, ribbon);
+            }
+        }
+        return y;
+    }
+
+
     constexpr double k_pi = 3.14159265358979323846;
 
 
@@ -180,12 +212,24 @@ TYPED_TEST(touche_formats, APositionSignalIsReadEachFrameAndHeldToTheTravel) {
     using stage                  = cattools::touche_stage<TypeParam, 2, true>;
     const auto&            curve = cattools::touche_curve<TypeParam>::of(cattools::touche_mode::displacement);
     std::vector<TypeParam> in;
+    std::vector<TypeParam> position;
     for (const TypeParam p : {TypeParam(-1), TypeParam(0.3), TypeParam(0.6), TypeParam(0.8), TypeParam(2)}) {
-        in.insert(in.end(), {TypeParam(0.5), TypeParam(-0.25), p});
+        in.insert(in.end(), {TypeParam(0.5), TypeParam(-0.25)});
+        position.push_back(p);
     }
-    const auto y = run_in_blocks<stage>({}, in, 2);
+    const auto s  = *stage::from_spec(cattools::touche_spec{}.with_rate_hz(k_rate));
+    auto       st = std::make_unique<typename stage::state>();
+    s.reset(*st);
+    catenae::no_workspace  none{};
+    std::vector<TypeParam> y(in.size());
+    for (std::size_t at = 0; at < 5; at += 2) {
+        const std::size_t n = std::min<std::size_t>(2, 5 - at);
+        s.run(*st, none, catenae::span<const TypeParam>(in.data() + 2 * at, 2 * n),
+              catenae::span<TypeParam>(y.data() + 2 * at, 2 * n),
+              catenae::span<const TypeParam>(position.data() + at, n));
+    }
     for (std::size_t n = 0; n < 5; ++n) {
-        const TypeParam g = curve.at(in[3 * n + 2]);
+        const TypeParam g = curve.at(std::clamp(position[n], TypeParam(0), TypeParam(1)));
         EXPECT_EQ(y[2 * n], TypeParam(0.5) * g);
         EXPECT_EQ(y[2 * n + 1], TypeParam(-0.25) * g);
     }
@@ -337,7 +381,7 @@ TYPED_TEST(triode_formats, AfterItsTailTheStageHasLetGo) {
 
 
 TYPED_TEST(ondes_formats, MakeRefusesANumberNotFiniteAndARateNotAboveZero) {
-    using stage = cattools::ondes_stage<TypeParam>;
+    using stage = cattools::ondes_voice<TypeParam>;
     cattools::ondes_spec s{};
     s.depth = std::numeric_limits<double>::quiet_NaN();
     EXPECT_EQ(stage::from_spec(s.with_rate_hz(k_rate)).error(), catenae::status::invalid_argument);
@@ -347,10 +391,10 @@ TYPED_TEST(ondes_formats, MakeRefusesANumberNotFiniteAndARateNotAboveZero) {
 
 
 TYPED_TEST(ondes_formats, TheRibbonIsLinearInSemitonesAboveA1) {
-    using stage = cattools::ondes_stage<TypeParam>;
+    using stage = cattools::ondes_voice<TypeParam>;
     for (const double semis : {24.0, 36.0, 43.0}) {
         const std::vector<TypeParam> ribbon(24000, static_cast<TypeParam>(semis));
-        const auto                   y  = run_in_blocks<stage>({}, ribbon);
+        const auto                   y  = voice_in_blocks<stage>({}, ribbon);
         const double                 hz = 55.0 * std::exp2(semis / 12.0);
         // The fundamental stands far above its neighbours a semitone either side.
         const double f = magnitude(y, hz, 4800);
@@ -364,9 +408,9 @@ TYPED_TEST(ondes_formats, TheRibbonIsLinearInSemitonesAboveA1) {
 TYPED_TEST(ondes_formats, TheEnvelopeCarriesAHarmonicSeriesBeforeAnyTube) {
     // At depth 1 the envelope is 2 |cos(pi f t)|: its second harmonic stands 14 dB under the
     // fundamental before the triodes, which change it by a few dB at the nominal drive.
-    using stage = cattools::ondes_stage<TypeParam>;
+    using stage = cattools::ondes_voice<TypeParam>;
     const std::vector<TypeParam> ribbon(24000, TypeParam(24));
-    const auto                   y  = run_in_blocks<stage>({}, ribbon);
+    const auto                   y  = voice_in_blocks<stage>({}, ribbon);
     const double                 h2 = 20.0 * std::log10(magnitude(y, 440.0, 4800) / magnitude(y, 220.0, 4800));
     EXPECT_GT(h2, -24.0);
     EXPECT_LT(h2, -6.0);
@@ -374,25 +418,25 @@ TYPED_TEST(ondes_formats, TheEnvelopeCarriesAHarmonicSeriesBeforeAnyTube) {
 
 
 TYPED_TEST(ondes_formats, AKeyAtRestIsSilenceOnEitherSideOfTheTriodes) {
-    using stage = cattools::ondes_stage<TypeParam>;
+    using stage = cattools::ondes_voice<TypeParam>;
     for (const auto place : {cattools::ondes_key_place::after, cattools::ondes_key_place::before}) {
         cattools::ondes_spec s{};
         s.key        = 0.3;
         s.key_place  = place;
-        const auto y = run_in_blocks<stage>(s, std::vector<TypeParam>(4800, TypeParam(30)));
+        const auto y = voice_in_blocks<stage>(s, std::vector<TypeParam>(4800, TypeParam(30)));
         EXPECT_TRUE(std::all_of(y.begin(), y.end(), [](TypeParam v) { return std::fpclassify(v) == FP_ZERO; }));
     }
 }
 
 
 TYPED_TEST(ondes_formats, AKeySignalIsReadEachFrame) {
-    using stage = cattools::ondes_stage<TypeParam, true>;
-    std::vector<TypeParam> in(2 * 9600);
+    using stage = cattools::ondes_voice<TypeParam, true>;
+    const std::vector<TypeParam> ribbon(9600, TypeParam(30));
+    std::vector<TypeParam>       key(9600);
     for (std::size_t n = 0; n < 9600; ++n) {
-        in[2 * n]     = TypeParam(30);
-        in[2 * n + 1] = n < 4800 ? TypeParam(0) : TypeParam(1);
+        key[n] = n < 4800 ? TypeParam(0) : TypeParam(1);
     }
-    const auto y = run_in_blocks<stage>({}, in);
+    const auto y = voice_in_blocks<stage>({}, ribbon, key);
     for (std::size_t n = 0; n < 4800; ++n) {
         ASSERT_EQ(y[n], TypeParam(0)) << n;
     }
@@ -405,14 +449,13 @@ TYPED_TEST(ondes_formats, AKeySignalIsReadEachFrame) {
 
 
 TYPED_TEST(ondes_formats, ANewFactorStartsFromRestAndTheVoiceStaysBounded) {
-    using stage = cattools::ondes_stage<TypeParam>;
+    using stage = cattools::ondes_voice<TypeParam>;
     auto s      = *stage::from_spec(typename stage::spec_type{}.with_rate_hz(k_rate));
     auto st     = std::make_unique<typename stage::state>();
     s.reset(*st);
-    catenae::no_workspace        none{};
-    const std::vector<TypeParam> ribbon(256, TypeParam(40));
+    const std::vector<TypeParam> ribbon(256, (TypeParam(40) - s.design().semitones) / TypeParam(12));
     std::vector<TypeParam>       y(256);
-    s.run(*st, none, ribbon, y);
+    s.generate(*st, y, ribbon);
     EXPECT_GT(st->env, TypeParam(0));
     cattools::ondes_spec two{};
     two.oversample = 2;
@@ -420,10 +463,10 @@ TYPED_TEST(ondes_formats, ANewFactorStartsFromRestAndTheVoiceStaysBounded) {
     two.power      = true;
     two.level      = 1.0;
     s.set_design(*stage::design_type::from_spec(two.with_rate_hz(k_rate)));
-    s.run(*st, none, catenae::span<const TypeParam>(ribbon.data(), 1), catenae::span<TypeParam>(y.data(), 1));
+    s.generate(*st, catenae::span<TypeParam>(y.data(), 1), catenae::span<const TypeParam>(ribbon.data(), 1));
     EXPECT_EQ(st->factor, 2);
     for (int i = 0; i < 100; ++i) {
-        s.run(*st, none, ribbon, y);
+        s.generate(*st, y, ribbon);
         ASSERT_TRUE(std::all_of(y.begin(), y.end(), [](TypeParam v) { return std::isfinite(v) && std::abs(v) < 20; }));
     }
 }
@@ -436,8 +479,8 @@ TEST(OndesFormats, FloatStandsNearDouble) {
     }
     std::vector<float> rf(ribbon.size());
     std::transform(ribbon.begin(), ribbon.end(), rf.begin(), [](double v) { return static_cast<float>(v); });
-    const auto d     = run_in_blocks<cattools::ondes_stage<double>>({}, ribbon);
-    const auto f     = run_in_blocks<cattools::ondes_stage<float>>({}, rf);
+    const auto d     = voice_in_blocks<cattools::ondes_voice<double>>({}, ribbon);
+    const auto f     = voice_in_blocks<cattools::ondes_voice<float>>({}, rf);
     double     worst = 0.0;
     for (std::size_t n = 0; n < d.size(); ++n) {
         worst = std::max(worst, std::abs(d[n] - static_cast<double>(f[n])));
@@ -452,13 +495,13 @@ TYPED_TEST(ondes_formats, TheHostsClearIsAFreshStartAndAControlThreadSetsWhileAu
     auto b     = std::make_unique<host>();
     ASSERT_TRUE(a->prepare(cattools::ondes_spec{}.with_rate_hz(k_rate)).has_value());
     ASSERT_TRUE(b->prepare(cattools::ondes_spec{}.with_rate_hz(k_rate)).has_value());
-    const std::vector<TypeParam> ribbon(1024, TypeParam(30));
+    const std::vector<TypeParam> ribbon(1024, TypeParam(63)); // a MIDI note: 30 semitones above A1
     std::vector<TypeParam>       ya(1024);
     std::vector<TypeParam>       yb(1024);
-    a->process(ribbon, ya);
+    a->process(ya, ribbon);
     a->clear();
-    a->process(ribbon, ya);
-    b->process(ribbon, yb);
+    a->process(ya, ribbon);
+    b->process(yb, ribbon);
     EXPECT_EQ(ya, yb);
 
     std::atomic<bool>      done{false};
@@ -479,7 +522,7 @@ TYPED_TEST(ondes_formats, TheHostsClearIsAFreshStartAndAControlThreadSetsWhileAu
     std::vector<TypeParam> w(64);
     bool                   finite = true;
     while (!done) {
-        a->process(catenae::span<const TypeParam>(ribbon.data(), 64), catenae::span<TypeParam>(w));
+        a->process(catenae::span<TypeParam>(w), catenae::span<const TypeParam>(ribbon.data(), 64));
         finite = finite && std::all_of(w.begin(), w.end(), [](TypeParam v) { return std::isfinite(v); });
     }
     control.join();

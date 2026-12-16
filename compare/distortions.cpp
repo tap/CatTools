@@ -8,7 +8,10 @@
 /// parameters and CatTools the numbers made of them, so a ramp is compared by the battery, not
 /// here. It prints, for each kind, the largest distance of the `double` object and of the `float`
 /// one from TapTools' `double` kernel, and fails a scenario whose `double` distance passes the
-/// bound.
+/// bound. The svf's driven circuit runs again with its cutoff a signal, a sweep of 120 Hz to 11 kHz
+/// with a stretch below 1 Hz and one above 20 kHz, TapTools' `process(x, cutoff_hz)` against the
+/// object whose cutoff is catenae's control, given in Hz: the host's Hz to a fraction of Nyquist
+/// and the stage's way back are two roundings, so its `double` distance has a bound of its own.
 //
 // Copyright 2026 Timothy Place
 
@@ -18,6 +21,7 @@
 #include <cstddef>
 #include <cstdio>
 #include <memory>
+#include <type_traits>
 #include <vector>
 
 #include <taptools/fuzz.h>
@@ -38,10 +42,12 @@ namespace cattools_compare {
         /// A CatTools host `Object` over `x`, the spec `spec_at(change)` before blocks 0, 30, 60
         /// and 90.
         template <typename Object, typename SpecAt>
-        std::vector<double> cattools_output(double rate, const std::vector<double>& x, SpecAt spec_at) {
+        std::vector<double> cattools_output(double rate, const std::vector<double>& x, SpecAt spec_at,
+                                            const std::vector<double>& hz = {}) {
             using sample               = typename Object::value_type;
             auto                object = std::make_unique<Object>();
             std::vector<sample> in(x.begin(), x.end());
+            std::vector<sample> cutoff(hz.begin(), hz.end());
             std::vector<sample> out(x.size());
             for (std::size_t b = 0; b * k_block < x.size(); ++b) {
                 if (b % 30 == 0 && b / 30 < 4) {
@@ -53,8 +59,14 @@ namespace cattools_compare {
                         static_cast<void>(object->set(p.with_rate_hz(rate)));
                     }
                 }
-                object->process(catenae::span<const sample>(in.data() + b * k_block, k_block),
-                                catenae::span<sample>(out.data() + b * k_block, k_block));
+                const catenae::span<const sample> from(in.data() + b * k_block, k_block);
+                const catenae::span<sample>       to(out.data() + b * k_block, k_block);
+                if constexpr (Object::takes_control) {
+                    object->process(from, to, catenae::span<const sample>(cutoff.data() + b * k_block, k_block));
+                }
+                else {
+                    object->process(from, to);
+                }
             }
             return std::vector<double>(out.begin(), out.end());
         }
@@ -62,11 +74,20 @@ namespace cattools_compare {
 
         /// TapTools' kernel `kernel` over `x`, `set(kernel, change)` before blocks 0, 30, 60 and 90.
         template <typename Kernel, typename Set>
-        std::vector<double> taptools_output(Kernel& kernel, const std::vector<double>& x, Set set) {
+        std::vector<double> taptools_output(Kernel& kernel, const std::vector<double>& x, Set set,
+                                            const std::vector<double>& hz = {}) {
             std::vector<double> y(x.size());
             for (std::size_t b = 0; b * k_block < x.size(); ++b) {
                 if (b % 30 == 0 && b / 30 < 4) {
                     set(kernel, b / 30);
+                }
+                if constexpr (std::is_same<Kernel, tap::tools::svf::svf_filter>::value) {
+                    if (!hz.empty()) {
+                        for (std::size_t n = b * k_block; n < (b + 1) * k_block; ++n) {
+                            y[n] = kernel.process(x[n], hz[n]);
+                        }
+                        continue;
+                    }
                 }
                 kernel.process(x.data() + b * k_block, y.data() + b * k_block, k_block);
             }
@@ -74,15 +95,38 @@ namespace cattools_compare {
         }
 
 
+        /// The bound on a `double` distance where the cutoff is a signal.
+        constexpr double k_signal_bound = 1e-9;
+
+
+        /// A cutoff that sweeps 120 Hz to 11 kHz twice, below 1 Hz for a stretch and above 20 kHz
+        /// for another.
+        std::vector<double> cutoff_signal(std::size_t frames) {
+            std::vector<double> hz(frames);
+            for (std::size_t n = 0; n < frames; ++n) {
+                const double ph = static_cast<double>(n) / static_cast<double>(frames);
+                hz[n]           = 120.0 * std::exp2(3.25 - 3.25 * std::cos(2.0 * 3.141592653589793 * 2.0 * ph));
+                if (ph > 0.20 && ph < 0.22) {
+                    hz[n] = 0.25;
+                }
+                if (ph > 0.70 && ph < 0.72) {
+                    hz[n] = 30000.0;
+                }
+            }
+            return hz;
+        }
+
+
         struct tally {
             const char* name;
+            double      bound   = k_double_bound;
             int         failing = 0;
             int         count   = 0;
             double      worst_d = 0.0;
             double      worst_f = 0.0;
 
             void add(double rate, int factor, int variant, double d, double f) {
-                const bool ok = d <= k_double_bound;
+                const bool ok = d <= bound;
                 if (!ok) {
                     std::printf("%-10s %6.0f %d %2d %12.3e %12.3e  FAIL\n", name, rate, factor, variant, d, f);
                 }
@@ -221,9 +265,10 @@ namespace cattools_compare {
         }};
 
 
-        int compare_svf_driven(const std::vector<double>& x) {
+        int compare_svf_driven(const std::vector<double>& x, bool signal) {
             namespace ts = tap::tools::svf;
-            tally t{"svf driven"};
+            tally t{signal ? "svf driven signal" : "svf driven", signal ? k_signal_bound : k_double_bound};
+            const std::vector<double> hz = signal ? cutoff_signal(x.size()) : std::vector<double>{};
             for (const double rate : {44100.0, 48000.0, 96000.0}) {
                 for (const int factor : {1, 2, 4}) {
                     for (const int order : {2, 4, 8}) {
@@ -249,19 +294,33 @@ namespace cattools_compare {
                             kernel->set_mode(mode);
                             kernel->set_order(order);
                             kernel->prepare(rate);
-                            const std::vector<double> ref =
-                                taptools_output(*kernel, x, [](ts::svf_filter& k, std::size_t i) {
+                            const std::vector<double> ref = taptools_output(
+                                *kernel, x,
+                                [](ts::svf_filter& k, std::size_t i) {
                                     const svf_change& c = k_svf_changes[i];
                                     k.set_frequency(c.frequency);
                                     k.set_resonance(c.resonance);
                                     k.set_morph(c.morph);
                                     k.set_gain(c.gain);
                                     k.set_drive(c.drive);
-                                });
-                            t.add(
-                                rate, factor, mode,
-                                largest_distance(cattools_output<cattools::svf_driven<double>>(rate, x, spec_at), ref),
-                                largest_distance(cattools_output<cattools::svf_driven<float>>(rate, x, spec_at), ref));
+                                },
+                                hz);
+                            if (signal) {
+                                t.add(rate, factor, mode,
+                                      largest_distance(
+                                          cattools_output<cattools::svf_driven_signal<double>>(rate, x, spec_at, hz),
+                                          ref),
+                                      largest_distance(
+                                          cattools_output<cattools::svf_driven_signal<float>>(rate, x, spec_at, hz),
+                                          ref));
+                            }
+                            else {
+                                t.add(rate, factor, mode,
+                                      largest_distance(cattools_output<cattools::svf_driven<double>>(rate, x, spec_at),
+                                                       ref),
+                                      largest_distance(cattools_output<cattools::svf_driven<float>>(rate, x, spec_at),
+                                                       ref));
+                            }
                         }
                     }
                 }
@@ -274,7 +333,7 @@ namespace cattools_compare {
 
     int compare_distortions() {
         const std::vector<double> x = noise(k_frames);
-        return compare_overdrive(x) + compare_fuzz(x) + compare_svf_driven(x);
+        return compare_overdrive(x) + compare_fuzz(x) + compare_svf_driven(x, false) + compare_svf_driven(x, true);
     }
 
 } // namespace cattools_compare

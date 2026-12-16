@@ -24,9 +24,20 @@
 /// the audio path a frame calls `tanh` once a section at each step of the factor, and nothing
 /// else of the maths library.
 ///
+/// Where `Signal` is set the cutoff is a control of catenae's `unit::frequency`, a fraction of
+/// Nyquist, read every frame, as tap.svf~'s right inlet is (TapTools' `process(x, cutoff_hz)`): a
+/// value is held to 0 to 1, 0 for not a number, then in Hz to 1 to 20,000 and to 0.49 of the
+/// factor's rate, and each section's g, a1 and a2 (from its k, which the design ramps) made from it
+/// as the design makes it, `tan` called where the value moved; that path does not ramp the cutoff,
+/// as TapTools' signal does not. `run_held` carries on at the last frame's cutoff, or the design's
+/// before any frame, and a new design's cutoff takes over from the control's. A host is given the
+/// cutoff in Hz; the round trip to a fraction of Nyquist and back puts the `double` filter within
+/// 7.6e-15 of TapTools' (`compare/`).
+///
 /// | Contract   |                                                                                     |
 /// |------------|-------------------------------------------------------------------------------------|
 /// | Ports      | `port<S, Ch>` in and out, interleaved, in place                                      |
+/// | Controls   | where `Signal`, the cutoff, `unit::frequency`; held, the last frame's or the design's |
 /// | Spec       | mode, order 2, 4 or 8, factor 1, 2 or 4; frequency 1 Hz to 20 kHz, then to 0.49 of   |
 /// |            | the factor's rate; resonance, morph 0 to 1; gain, drive -24 to 24 dB; smoothing ms     |
 /// | Formats    | `float` and `double`                                                                 |
@@ -34,9 +45,6 @@
 /// | Tail       | the sections' to 1e-15 where the tanh is a line, with the low-passes'; endless where   |
 /// |            | the last section's damping is not above 0 (`endless_tail`)                             |
 /// | Refused    | a number not finite, `invalid_argument`; a rate not above 0, `out_of_range`          |
-/// | Not ported | a cutoff at signal rate                                                               |
-///
-/// Not ported: a cutoff at signal rate, not yet moved to catenae's controls as the clean circuit's is.
 //
 // Copyright 2026 Timothy Place
 
@@ -54,6 +62,8 @@
 #include "catenae/stage.h"
 #include "cattools/host.h"
 #include "cattools/namespace.h"
+#include "cattools/support/cutoff.h"
+#include "cattools/support/numbers.h"
 #include "cattools/support/oversampling.h"
 #include "cattools/support/ramp.h"
 #include "cattools/support/tail.h"
@@ -87,7 +97,7 @@ template <typename S>
 struct svf_driven_design {
     static constexpr std::size_t max_sections = 4; ///< order 8
 
-    /// A section's numbers, at `1 + per_section * i`.
+    /// A section's numbers, at `2 + per_section * i`.
     enum section_number : std::size_t {
         g,           ///< the integrators' gain, tan(pi f / fs)
         a1,          ///< 1 / (1 + g (g + k))
@@ -95,11 +105,13 @@ struct svf_driven_design {
         m0,          ///< the input's mix
         m1,          ///< the band node's
         m2,          ///< the low node's
+        damping_k,   ///< k, which a cutoff control's `a1` reads
         per_section, ///< numbers a section holds
     };
 
     static constexpr std::size_t in_gain = 0;                              ///< the drive
-    static constexpr std::size_t count   = 1 + per_section * max_sections; ///< every number
+    static constexpr std::size_t g_scale = 1;                              ///< the shelves' scale of g
+    static constexpr std::size_t count   = 2 + per_section * max_sections; ///< every number
 
     std::array<S, count>             numbers;     ///< what a change ramps; sections not running are 0
     std::array<double, max_sections> damping;     ///< each section's k, for the tail
@@ -107,10 +119,13 @@ struct svf_driven_design {
     std::uint32_t                    ramp_frames; ///< frames a change of the numbers takes
     std::uint32_t                    sections;    ///< 1, 2 or 4
     std::uint32_t                    structure;   ///< the mode, the sections and the factor: a change jumps
+    S                                half_rate;   ///< Nyquist, Hz: a cutoff control's 1
+    S                                fs_os;       ///< the factor's rate, Hz
+    S                                rest_cutoff; ///< the cutoff in fractions of Nyquist: a control's rest
 
     /// The index of section `i`'s number `n`.
     static constexpr std::size_t at(std::size_t i, section_number n) noexcept {
-        return 1 + per_section * i + n;
+        return 2 + per_section * i + n;
     }
 
     /// The design of `spec` at its rate, or `invalid_argument` where a number is not finite,
@@ -119,9 +134,10 @@ struct svf_driven_design {
 };
 
 
-/// tap.svf~'s driven circuit over `Ch` interleaved channels.
-template <typename S, std::size_t Ch>
-class svf_driven_stage : public catenae::one_to_one {
+/// tap.svf~'s driven circuit over `Ch` interleaved channels; with `Signal`, its cutoff a control
+/// of `unit::frequency`.
+template <typename S, std::size_t Ch, bool Signal = false>
+class svf_driven_stage : public catenae::one_to_one, public detail::cutoff_controls<S, Signal> {
   public:
     using input_port                        = catenae::port<S, Ch>;  ///< the input
     using output_port                       = catenae::port<S, Ch>;  ///< the filter's output
@@ -151,6 +167,9 @@ class svf_driven_stage : public catenae::one_to_one {
         std::uint32_t                           structure; ///< the structure it runs
         std::uint32_t                           sections;  ///< the sections it runs
         int                                     factor;    ///< the factor it runs at
+        S                                       rest;      ///< the design's cutoff it last took up
+        S                                       cutoff;    ///< a control's last value, at rest the design's
+        S                                       tan_g;     ///< tan(pi f / fs) it gives, before the shelves' scale
     };
 
     /// A driven filter of `design`.
@@ -184,6 +203,9 @@ class svf_driven_stage : public catenae::one_to_one {
         st.sections  = m_design.sections;
         st.factor    = m_design.oversampler.factor();
         st.ramp.snap(m_design.numbers);
+        st.rest   = m_design.rest_cutoff;
+        st.cutoff = m_design.rest_cutoff;
+        st.tan_g  = tan_g_of(m_design.rest_cutoff);
     }
 
     /// The low-passes' delay at low frequencies and the sections' group delay at DC, at the
@@ -221,23 +243,82 @@ class svf_driven_stage : public catenae::one_to_one {
     }
 
     /// The filter over `in` into `out`.
+    template <bool B = Signal, std::enable_if_t<!B, int> = 0>
     std::size_t run(state& st, workspace&, catenae::span<const S> in, catenae::span<S> out) const noexcept {
+        return run_frames(st, in, out, nullptr);
+    }
+
+    /// The same, the cutoff each frame's value in `cutoff`, a fraction of Nyquist.
+    template <bool B = Signal, std::enable_if_t<B, int> = 0>
+    std::size_t run(state& st, workspace&, catenae::span<const S> in, catenae::span<S> out,
+                    catenae::span<const S> cutoff) const noexcept {
+        return run_frames(st, in, out, cutoff.data());
+    }
+
+    /// The same with the cutoff held: the last frame's, or the design's.
+    template <bool B = Signal, std::enable_if_t<B, int> = 0>
+    std::size_t run_held(state& st, workspace&, catenae::span<const S> in, catenae::span<S> out) const noexcept {
+        return run_frames(st, in, out, nullptr);
+    }
+
+    /// tan(pi f / fs) for a cutoff control's value: the value held to [0, 1], 0 for not a number,
+    /// in Hz held to 1 to 20,000 and to 0.49 of the factor's rate, as the design holds its frequency.
+    S tan_g_of(S cutoff) const noexcept {
+        constexpr S pi_s = S(detail::k_pi);
+        const S     hz   = std::clamp(detail::held_cutoff(cutoff) * m_design.half_rate, S(1), S(20000));
+        const S     f    = std::min(hz, S(0.49) * m_design.fs_os);
+        return std::tan(pi_s * f / m_design.fs_os);
+    }
+
+  private:
+    // The frames of `in` into `out`, the cutoff each frame's in `cutoff` where there is one.
+    std::size_t run_frames(state& st, catenae::span<const S> in, catenae::span<S> out, const S* cutoff) const noexcept {
         const std::size_t frames = std::min(in.size(), out.size()) / Ch;
         follow(st);
+        if constexpr (Signal) {
+            // A new design's cutoff takes over from the control's last value.
+            if (detail::differs(m_design.rest_cutoff, st.rest)) {
+                st.rest   = m_design.rest_cutoff;
+                st.cutoff = st.rest;
+                st.tan_g  = tan_g_of(st.rest);
+            }
+        }
         for (std::size_t n = 0; n < frames; ++n) {
             st.ramp.tick();
-            const auto&       v        = st.ramp.current;
             const std::size_t sections = st.sections;
-            for (std::size_t c = 0; c < Ch; ++c) {
-                channel& ch = st.ch[c];
-                out[n * Ch + c] =
-                    m_design.oversampler.run(ch.os, in[n * Ch + c], [&](S u) { return core(ch, v, sections, u); });
+            if constexpr (Signal) {
+                if (cutoff != nullptr && detail::differs(cutoff[n], st.cutoff)) {
+                    st.cutoff = cutoff[n];
+                    st.tan_g  = tan_g_of(cutoff[n]);
+                }
+                // Each section's g, a1 and a2 from the cutoff and its k, as the design makes them.
+                std::array<S, design_type::count> v = st.ramp.current;
+                const S                           g = st.tan_g * v[design_type::g_scale];
+                for (std::size_t i = 0; i < sections; ++i) {
+                    const S a1 = S(1) / (S(1) + g * (g + v[design_type::at(i, design_type::damping_k)]));
+                    v[design_type::at(i, design_type::g)]  = g;
+                    v[design_type::at(i, design_type::a1)] = a1;
+                    v[design_type::at(i, design_type::a2)] = g * a1;
+                }
+                frame(st, in, out, n, v, sections);
+            }
+            else {
+                frame(st, in, out, n, st.ramp.current, sections);
             }
         }
         return frames;
     }
 
-  private:
+    // Frame `n` at the numbers `v`.
+    void frame(state& st, catenae::span<const S> in, catenae::span<S> out, std::size_t n,
+               const std::array<S, design_type::count>& v, std::size_t sections) const noexcept {
+        for (std::size_t c = 0; c < Ch; ++c) {
+            channel& ch = st.ch[c];
+            out[n * Ch + c] =
+                m_design.oversampler.run(ch.os, in[n * Ch + c], [&](S u) { return core(ch, v, sections, u); });
+        }
+    }
+
     // A change of structure jumps to the new numbers, a section that starts to run starting
     // from zero; a change of factor clears the low-passes too.
     void follow(state& st) const noexcept {
@@ -437,14 +518,18 @@ svf_driven_design<S>::from_spec(const svf_driven_spec& spec) noexcept {
     d.structure =
         static_cast<std::uint32_t>(mode) * 64u + d.sections * 8u + static_cast<std::uint32_t>(d.oversampler.factor());
 
-    const double A       = std::pow(10.0, gain_db / 40.0); // Simper's EQ amplitude
-    d.numbers[in_gain]   = static_cast<S>(std::pow(10.0, drive_db / 20.0));
-    const double g_scale = mode == svf_mode::low_shelf    ? 1.0 / std::sqrt(A)
-                           : mode == svf_mode::high_shelf ? std::sqrt(A)
-                                                          : 1.0;
-    const double fs      = rate * d.oversampler.factor();
-    const double f       = std::min(std::max(frequency, 1.0), 0.49 * fs);
-    const double gv      = std::tan(pi_s * f / fs) * g_scale;
+    const double A     = std::pow(10.0, gain_db / 40.0); // Simper's EQ amplitude
+    d.numbers[in_gain] = static_cast<S>(std::pow(10.0, drive_db / 20.0));
+    const double scale = mode == svf_mode::low_shelf    ? 1.0 / std::sqrt(A)
+                         : mode == svf_mode::high_shelf ? std::sqrt(A)
+                                                        : 1.0;
+    const double fs    = rate * d.oversampler.factor();
+    d.numbers[g_scale] = static_cast<S>(scale);
+    d.half_rate        = static_cast<S>(rate * 0.5);
+    d.fs_os            = static_cast<S>(fs);
+    d.rest_cutoff      = static_cast<S>(frequency * (2.0 / rate));
+    const double f     = std::min(std::max(frequency, 1.0), 0.49 * fs);
+    const double gv    = std::tan(pi_s * f / fs) * scale;
 
     for (std::size_t i = 0; i < d.sections; ++i) {
         double k;
@@ -467,6 +552,7 @@ svf_driven_design<S>::from_spec(const svf_driven_spec& spec) noexcept {
         d.numbers[at(i, m0)]           = static_cast<S>(c[0]);
         d.numbers[at(i, m1)]           = static_cast<S>(c[1]);
         d.numbers[at(i, m2)]           = static_cast<S>(c[2]);
+        d.numbers[at(i, damping_k)]    = static_cast<S>(k);
     }
     return d;
 }
@@ -476,13 +562,17 @@ svf_driven_design<S>::from_spec(const svf_driven_spec& spec) noexcept {
 template <typename S, std::size_t Ch = 1>
 using svf_driven = host<svf_driven_stage<S, Ch>>;
 
+/// tap.svf~'s driven circuit with its cutoff at signal rate, as a host holds it.
+template <typename S, std::size_t Ch = 1>
+using svf_driven_signal = host<svf_driven_stage<S, Ch, true>>;
+
 CATTOOLS_END_NAMESPACE
 
 
 namespace catenae {
 
-    template <typename S, std::size_t Ch>
-    struct is_stage<cattools::svf_driven_stage<S, Ch>> : std::true_type {};
+    template <typename S, std::size_t Ch, bool Signal>
+    struct is_stage<cattools::svf_driven_stage<S, Ch, Signal>> : std::true_type {};
 
 } // namespace catenae
 

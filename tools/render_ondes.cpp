@@ -2,8 +2,8 @@
 /// @brief Renders tap.ondes~ through its diffuseurs to a WAV file.
 ///
 /// `render_ondes DIR` writes `22_ondes.wav` into DIR, 48 kHz, 16-bit mono: a melody of eleven notes
-/// at 66 beats a minute, played on the voice in `float` as a stage with the ribbon and the key as
-/// signals, each note a glide of 80 ms on the ribbon under a vibrato of 5.5 Hz that grows over the
+/// at 66 beats a minute, played on the voice in `float`, a generator with the ribbon and the key as
+/// controls, each note a glide of 80 ms on the ribbon under a vibrato of 5.5 Hz that grows over the
 /// note, and the key pressed over 60 ms and let go over 200 ms before the next. Three passes: the
 /// voice alone (the principal loudspeaker); through the métallique, pitched at the last note, B3,
 /// with a decay of 4 s and mixed at 80 %; and through the palme, its strings chromatic up from 110
@@ -112,16 +112,22 @@ int main(int argc, char** argv) {
     std::size_t              frames = 0;
     const std::vector<float> played = performance(frames);
 
-    using voice              = cattools::ondes_stage<float, true>;
-    const auto            v  = *voice::from_spec(cattools::ondes_spec{}.with_rate_hz(k_rate));
-    auto                  st = std::make_unique<voice::state>();
-    catenae::no_workspace none{};
+    // The ribbon to octaves about Nyquist, and the key, each a control.
+    std::vector<float> ribbon(frames);
+    std::vector<float> key(frames);
+    for (std::size_t n = 0; n < frames; ++n) {
+        ribbon[n] = static_cast<float>((static_cast<double>(played[2 * n]) - 12.0 * std::log2(k_rate / 110.0)) / 12.0);
+        key[n]    = played[2 * n + 1];
+    }
+    using voice   = cattools::ondes_voice<float, true>;
+    const auto v  = *voice::from_spec(cattools::ondes_spec{}.with_rate_hz(k_rate));
+    auto       st = std::make_unique<voice::state>();
     v.reset(*st);
     std::vector<float> dry(frames);
     for (std::size_t at = 0; at < frames; at += k_block) {
         const std::size_t n = std::min(k_block, frames - at);
-        static_cast<void>(v.run(*st, none, catenae::span<const float>(played.data() + 2 * at, 2 * n),
-                                catenae::span<float>(dry.data() + at, n)));
+        v.generate(*st, catenae::span<float>(dry.data() + at, n), catenae::span<const float>(ribbon.data() + at, n),
+                   catenae::span<const float>(key.data() + at, n));
     }
 
     cattools::metallique_spec gong{};

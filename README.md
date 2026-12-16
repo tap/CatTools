@@ -21,10 +21,10 @@ at compile time (an order, a mode).
 | tap.808.cowbell~ | `cattools/tr808/cowbell.h` | a stage of its own | the oscillator bank's pair: level, tuning, tolerance, seed, drive | |
 | tap.808.hat~ | `cattools/tr808/hat.h` | a stage of its own | closed and open, two triggers, the choke: decay, the two levels, tuning, tolerance, seed | |
 | tap.808.cymbal~ | `cattools/tr808/cymbal.h` | a stage of its own | the bank through strike and body: tone, decay, level, tuning, tolerance, seed | |
-| tap.ladder~ | `cattools/ladder.h` | a stage of its own, catenae's `butterworth` around it | the transistor ladder: six modes, frequency, resonance, drive, compensation, asymmetry, gain, the fast and exact solvers, 1, 2 or 4 times the rate | presets and their morph; a cutoff at signal rate |
-| tap.diode~ | `cattools/diode.h` | a stage of its own, catenae's `butterworth` around it | the TB-303's diode ladder: frequency, resonance, drive, the feedback high-pass, gain, both solvers, 1, 2 or 4 times the rate | presets and their morph; a cutoff at signal rate |
+| tap.ladder~ | `cattools/ladder.h` | a stage of its own, catenae's `butterworth` around it | the transistor ladder: six modes, frequency, resonance, drive, compensation, asymmetry, gain, the fast and exact solvers, 1, 2 or 4 times the rate; the cutoff a signal, catenae's control of frequency | presets and their morph |
+| tap.diode~ | `cattools/diode.h` | a stage of its own, catenae's `butterworth` around it | the TB-303's diode ladder: frequency, resonance, drive, the feedback high-pass, gain, both solvers, 1, 2 or 4 times the rate; the cutoff a signal, catenae's control of frequency | presets and their morph |
 | tap.303~ | `cattools/tb303.h` | a stage of its own, over `diode.h`'s core | the whole voice: pitch and gate signals, accent, slide, the C13 sweep, the panel and the Devil Fish bends, the clean and warm VCA, seed and tolerance, the `note`, `bang`, `release`, pitch and `clear` messages | presets and their morph |
-| tap.svf~, driven | `cattools/svf_driven.h` | a stage of its own, catenae's `butterworth` around it | the driven circuit: the drive, a tanh on each section's band node, self-oscillation from a resonance of 1/1.05, the clean circuit's modes, orders and parameters, 1, 2 or 4 times the rate | a cutoff at signal rate |
+| tap.svf~, driven | `cattools/svf_driven.h` | a stage of its own, catenae's `butterworth` around it | the driven circuit: the drive, a tanh on each section's band node, self-oscillation from a resonance of 1/1.05, the clean circuit's modes, orders and parameters, 1, 2 or 4 times the rate; the cutoff a signal, catenae's control of frequency | |
 | tap.overdrive~ | `cattools/overdrive.h` | a stage of its own, catenae's `butterworth` and `ramped_biquad` around it | the feedback soft-clipper: drive, body, asymmetry, preamp, output, 1, 2, 4 or 8 times the rate | |
 | tap.fuzz~ | `cattools/fuzz.h` | a stage of its own, catenae's `butterworth` and `ramped_biquad` around it | the two clipping stages: gain, edge, asymmetry, bass, treble, contrast, level, 1, 2, 4 or 8 times the rate by doublings | |
 | tap.nr~ | `cattools/nr.h` | `stft`, `istft` and `steady`, a stage of spectra between them | the spectral gate: threshold, slope, the FFT size (16 to 8,192, chosen by type) | sizes above 8,192 |
@@ -33,9 +33,9 @@ at compile time (an order, a mode).
 | tap.adsr~ | `cattools/adsr.h` | a stage of its own | the envelope: the analog curve and Jamoma's hybrid, linear and exponential, attack, decay, sustain, release, the threshold, the velocity's sensitivity; a gate a channel | the `trigger` attribute, which is the host's: it gives a gate of 1 or 0 |
 | tap.vca~ | `cattools/vca.h` | a stage of its own | the clean, warm and swing circuits, drive, bias, the warm stage's coupling; the gain a signal, catenae's control of level | the `gain` attribute, which is the host's: it gives the gain as that control |
 | tap.autowah~ | `cattools/autowah.h` | a stage of its own | the envelope filter: sensitivity (off at -60 dB, a fixed filter), attack, decay, bias, a signed range, resonance, the low-pass and band-pass nodes, the full- and half-wave rectifiers, drive into the driven circuit at twice the rate, gain, mix; the key and the envelope as channels | presets and their morph (the four factory voicings are `autowah_factory`) |
-| tap.touche~ | `cattools/touche.h` | a stage of its own | the intensity key: Quartier et al.'s published curve, monotone cubic through its seven points, the travel or the force column, the position the design's and ramped or a signal | |
+| tap.touche~ | `cattools/touche.h` | a stage of its own | the intensity key: Quartier et al.'s published curve, monotone cubic through its seven points, the travel or the force column, the position the design's and ramped or a signal, catenae's control of level | |
 | tap.triode~ | `cattools/triode.h` | a stage of its own | a triode stage on the published tube model: the 6F5, 6C5 and 2A3 at the demodulator's, preamplifier's and power amplifier's points, drive, the coupling's and the plate's corners | |
-| tap.ondes~ | `cattools/ondes.h` | a stage of its own, catenae's `butterworth` after it | the voice: the heterodyne envelope in closed form, the detector, the two triodes and the power stage, the key after or before them, depth, the detector's time, drive, polarity, level, 1, 2, 4 or 8 times the rate; the ribbon a signal, the key the design's or a signal | the waveform registers, which no source gives |
+| tap.ondes~ | `cattools/ondes.h` | a generator of its own, catenae's `butterworth` after it | the voice: the heterodyne envelope in closed form, the detector, the two triodes and the power stage, the key after or before them, depth, the detector's time, drive, polarity, level, 1, 2, 4 or 8 times the rate; the ribbon a signal, catenae's control of octaves, and the key the design's or a signal, its control of level | the waveform registers, which no source gives |
 | tap.metallique~ | `cattools/diffuseur.h` | a stage of its own | the gong diffuseur: the moving-iron transducer (drive, asymmetry, saturation), eight plate modes as doublets, pitch, decay, tilt, brightness, the equal-power mix, level | |
 | tap.palme~ | `cattools/diffuseur.h` | a stage of its own | the string diffuseur: the same transducer, twelve sympathetic strings chromatic or harmonic, root, decay, damping, detune, the mix, level; loops sized by the type for rates up to 192 kHz | |
 | tap.808.seq~ | `cattools/step_seq.h` | a stage of its own | the drum row over a phase: up to 64 steps of velocity, swing, the pulse's length, mute, a pattern taking over now, at the next step or at step 0, the sixteen slots on the control thread (`seq_slots`) | its own clock: a phase drives it, as phasor~ does in Max |
@@ -57,6 +57,10 @@ than the rate (`support/oversampling.h`); `cattools::host<Stage>` is what a host
 A change of their panel ramps the numbers the core runs (the stage's g, the loop gain, the gains)
 over the smoothing time, where TapTools ramps the panel and computes those every frame: the ends
 are the same filter. Past their threshold they sing on with no input, so their tail is endless.
+Their cutoff, and the driven svf's, can be a signal: a template argument makes it catenae's control
+of frequency, a fraction of Nyquist a frame, which the host takes in Hz (`ladder_signal`,
+`diode_signal`, `svf_driven_signal`), and where no signal comes it holds the last frame's, or the
+panel's before any.
 The TB-303 voice takes two signals, as tap.303~ does: the pitch as a MIDI note and the gate,
 whose rise through 1e-3 plays the note, accented by its height above 1; a pitch that moves while
 the gate is held slides. Its messages (`note`, `bang`, `release`, a pitch alone, `clear`) are
@@ -84,12 +88,12 @@ signal the follower tracks, is more channels of the input, and its envelope more
 each where a template argument asks for it.
 tap.touche~, the Ondes Martenot's intensity key, is a stage of its own: the published
 measurement's curve as a gain, its two tables made once in static storage and a design pointing
-at one; its position is the design's, ramped as TapTools ramps it, or one more channel of the
-input.
+at one; its position is the design's, ramped as TapTools ramps it, or catenae's control of
+level.
 tap.triode~ is the published tube model at a published operating point, its nine curves solved
 once into static storage; tap.ondes~ is the instrument's voice before its diffuseur, over those
-triodes and the key, its ribbon the input's channel in semitones and its key the design's or a
-second channel. tap.metallique~ and tap.palme~ are its diffuseurs, the loudspeakers with a body,
+triodes and the key, a catenae generator with no input: its ribbon is catenae's control of
+octaves, which the host takes as a MIDI note, and its key the design's or a control of level. tap.metallique~ and tap.palme~ are its diffuseurs, the loudspeakers with a body,
 each its own stage after the voice: the palme's twelve loops are in its state, sized by its type
 for rates up to a template argument (192 kHz), and neither falls silent, as TapTools' do not, the
 flush below 1e-15 holding a resonator in a cycle far below the practical tail's floor.
@@ -144,7 +148,12 @@ the note's. And the distortions: 36 scenarios of the overdrive (each factor, bod
 0.8), the `double` objects within 1.3e-15 and 5.1e-15 of TapTools' kernels, where the voicing
 sections' coefficients round apart, and the `float` ones within 7.5e-6 and 1.4e-4; and 270 of
 tap.svf~'s driven circuit (ten modes, each order and factor), the `double` filter TapTools' bit for
-bit and the `float` one within 5.4e-6. And the spectral objects: tap.nr~ and tap.spectra~ at
+bit and the `float` one within 5.4e-6. With the cutoff a signal (a sweep through 120 Hz to 11 kHz
+twice, past both ends of the range on the way), TapTools' `process(x, cutoff_hz)` against the
+objects whose cutoff is catenae's control, given in Hz: the `double` ladder within 1.5e-12, the
+diode ladder within 2.6e-13 and the driven circuit within 7.6e-15, the host's Hz to a fraction of
+Nyquist and the stage's way back two roundings, and the `float` ones within 1.7e-5, 6.1e-4 and
+6.9e-5. And the spectral objects: tap.nr~ and tap.spectra~ at
 256, 1,024 and 4,096 frames a segment, three changes on the way, the `double` objects within 4.5e-16
 of TapTools' (the transforms are catenae's, not DspTap's) and the `float` ones within 1.6e-7; and 12
 scenarios of tap.vocoder~ (44.1, 48 and 96 kHz, with and without sibilance, two mixes, its response,
@@ -171,11 +180,13 @@ position moved through the silent zone, the floor, the band and full press with 
 each column, and the position as a signal): the `double` object TapTools' bit for bit, the ramp
 included, and the `float` one within 5.6e-5, where the curve is steep at its floor. And 30 of
 tap.triode~ (noise at full scale, each tube at each point, the drive from 0.5 to 20 V, the corners
-moved) and 27 of tap.ondes~ (a ribbon gliding under a vibrato, each factor, the key before the
-triodes, the polarity turned, the power stage, a shallow depth, the key a signal, the key, the
-drive and the level ramping): each `double` object TapTools' bit for bit, the voice's decimator
-catenae's `butterworth` included, the `float` triode within 4.3e-6 and the `float` voice within
-7.1e-5. And 18 each of tap.metallique~ and tap.palme~ (noise at 0.8 at the three rates in six
+moved): the `double` object TapTools' bit for bit and the `float` one within 4.3e-6. And 30 of
+tap.ondes~ (a ribbon gliding under a vibrato, each factor, the key before the triodes, the polarity
+turned, the power stage, a shallow depth, the key a signal, the ribbon the attribute's, the key,
+the drive and the level ramping): the `double` voice within 4.0e-14 of TapTools', its ribbon
+catenae's control in octaves, which the host takes as a MIDI note, so two roundings from
+TapTools' semitones, the voice's decimator catenae's `butterworth`, and the `float` one within
+1.3e-4. And 18 each of tap.metallique~ and tap.palme~ (noise at 0.8 at the three rates in six
 voicings, the transducer, the mix and the level ramping and the body retuned on the way): each
 `double` object TapTools' bit for bit, the `float` métallique within 3.4e-5 and the `float` palme
 within 2.8e-4. And 24 each of tap.808.seq~ and tap.303.seq~ (four phases, forward, backward,

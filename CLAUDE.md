@@ -27,11 +27,15 @@ through a catenae `mailbox`, and `process()` on one audio thread.
   object's distance is gated, a `float` one's printed. Where it differs on purpose (a ramp's
   law, a range catenae holds), the header says so.
 - **catenae's controls for a value at signal rate.** A control is catenae's (D61,
-  `docs/contracts/control.md`): tap.vca~'s gain is a control of `unit::level`, and tap.svf~'s
-  cutoff, with `cutoff` a `signal`, catenae's `svf` with `svf_control::frequency`; a host gives a
-  control a value a frame, or none for the held form. The ladders', the driven svf's, tap.touche~'s
-  and tap.ondes~'s signals are not moved yet (the last two still more channels of the input), and
-  a side input (tap.autowah~'s key) is more channels of the input until it moves to catenae's key.
+  `docs/contracts/control.md`): tap.vca~'s gain is a control of `unit::level`; tap.svf~'s cutoff,
+  with `cutoff` a `signal`, is catenae's `svf` with `svf_control::frequency`; the ladders', the
+  diode's and the driven svf's cutoffs are `unit::frequency` where their `Signal` argument is set;
+  tap.touche~'s position is `unit::level` there too; and tap.ondes~ is a catenae generator, its
+  ribbon `unit::octaves` and, with `Signal`, its key `unit::level`. A host (`host.h`) gives a
+  control a value a frame in its own units (a frequency in Hz, octaves as a MIDI note), or none for
+  the held form, which carries on at the last frame's value or the design's, and a new design's
+  value takes over from it. A side input (tap.autowah~'s key) is more channels of the input until
+  it moves to catenae's key.
 - **Not yet decided in catenae, so not worked around here:** events (trial T1) and storage the
   caller supplies for a long state (T5). An object that needs one states it under "Not ported".
   The TR-808 voices' `trigger()` and the TB-303's messages are not T1: they apply before the next
@@ -42,8 +46,11 @@ through a catenae `mailbox`, and `process()` on one audio thread.
   intensity key, the triode, the voice, the diffuseurs and the step sequencers), its `double` expressions are
   TapTools', in their order, and the comparison finds no distance; the overdrive and the fuzz stand within 1e-14,
   where catenae's cookbook rounds the sections' coefficients apart from TapTools', and the
-  spectral objects within 1e-14, their transforms catenae's. A `float` path may differ where
-  `float` needs it (the TB-303's slide and warm VCA, the envelope's analog decay), and says so.
+  spectral objects within 1e-14, their transforms catenae's. A value a control carries in
+  catenae's unit and not TapTools' (a cutoff as a fraction of Nyquist, the ribbon in octaves) is
+  two roundings from it, so those scenarios have a bound of their own (1e-9). A `float` path may
+  differ where `float` needs it (the TB-303's slide and warm VCA, the envelope's analog decay), and
+  says so.
 - **catenae's stage contract holds for every stage.** `tests/test_stage_contract.cpp` forms
   `catenae::stage_traits` for each stage in `float` and `double` and runs catenae's generic
   harness over it (`submodules/catenae/tests/support/catenae_test/harness.h`); a new stage joins

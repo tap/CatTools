@@ -16,6 +16,7 @@
 
 #include <gtest/gtest.h>
 
+#include "catenae/emit.h"
 #include "catenae/gain.h"
 #include "catenae/stage_traits.h"
 #include "catenae/table_view.h"
@@ -54,9 +55,8 @@ namespace {
                    cattools::overdrive_stage<S, 2>, cattools::fuzz_stage<S, 2>, cattools::nr_stage<S, 256>,
                    cattools::spectra_stage<S, 256>, cattools::vocoder_stage<S>, cattools::adsr_stage<S, 1>,
                    cattools::autowah_stage<S, 1, false, false>, cattools::autowah_stage<S, 2, true, true>,
-                   cattools::touche_stage<S, 1, false>, cattools::touche_stage<S, 1, true>,
-                   cattools::triode_stage<S, 1>, cattools::ondes_stage<S, false>, cattools::ondes_stage<S, true>,
-                   cattools::metallique_stage<S, 2>, cattools::trigger_row_stage<S>, cattools::note_row_stage<S>,
+                   cattools::touche_stage<S, 1, false>, cattools::triode_stage<S, 1>, cattools::metallique_stage<S, 2>,
+                   cattools::trigger_row_stage<S>, cattools::note_row_stage<S>,
                    // At 48 kHz: the harness holds two states on the stack at once.
                    cattools::palme_stage<S, 1, 48000>>;
 
@@ -166,4 +166,170 @@ namespace {
 TEST(stage_contract, TheAmplifierWhoseGainIsAControlMeetsCatenaesContract) {
     the_amplifier_meets_the_contract<float>();
     the_amplifier_meets_the_contract<double>();
+}
+
+
+namespace {
+
+    /// A cutoff that sweeps 40 Hz to 15 kHz and back, in fractions of Nyquist at the battery's rate.
+    template <typename S>
+    S moving_cutoff(std::size_t i) {
+        const double hz = 40.0 * std::exp2(4.27 - 4.27 * std::cos(0.004 * static_cast<double>(i)));
+        return static_cast<S>(hz * 2.0 / k_rate);
+    }
+
+
+    /// A value past its range or not a number, every fifth frame of each kind, and `moving` between.
+    template <typename S, S (*Moving)(std::size_t)>
+    S wild(std::size_t i) {
+        switch (i % 5) {
+        case 0:
+            return S(-40);
+        case 1:
+            return S(1e30);
+        case 2:
+            return std::numeric_limits<S>::quiet_NaN();
+        case 3:
+            return std::numeric_limits<S>::infinity();
+        default:
+            return Moving(i);
+        }
+    }
+
+
+    /// A stage whose cutoff is a control: the four checks, held against repeated, wild against
+    /// clamped, and a cutoff that does not move against the stage whose cutoff is its design's,
+    /// within `bound`.
+    template <typename Controlled, typename Designed>
+    void the_cutoff_meets_the_contract(double bound) {
+        using sample       = typename Controlled::sample_type;
+        const auto   stage = *Controlled::from_spec(typename Controlled::spec_type{}.with_rate_hz(k_rate));
+        const auto   sig   = catenae_test::signals(&moving_cutoff<sample>);
+        const sample rest  = stage.design().rest_cutoff;
+        EXPECT_TRUE(catenae_test::reset_ignores_storage(stage, 1000, sig));
+        EXPECT_TRUE(catenae_test::counts_are_exact(stage, 2000, sig));
+        EXPECT_TRUE(catenae_test::arrival_numbers_hold(stage, false, 64, sig));
+        EXPECT_TRUE(catenae_test::splitting_is_bit_exact(stage, 1500, sig));
+        // Held, the cutoff is the design's from rest, or the last frame's.
+        EXPECT_TRUE(catenae_test::held_is_run_repeating(stage, sig,
+                                                        catenae_test::signals([rest](std::size_t) { return rest; })));
+        // Past Nyquist, below 0 or not a number, it is the cutoff held to 0 to 1.
+        EXPECT_TRUE(catenae_test::wild_control_is_clamped(stage,
+                                                          catenae_test::signals(&wild<sample, &moving_cutoff<sample>>),
+                                                          std::make_tuple(&cattools::detail::held_cutoff<sample>)));
+        // At the design's cutoff it is the stage that designs it, within the round trip to Hz.
+        const auto designed = *Designed::from_spec(typename Designed::spec_type{}.with_rate_hz(k_rate));
+        EXPECT_TRUE(catenae_test::steady_control_is_its_design(
+            stage, catenae_test::signals([rest](std::size_t) { return rest; }), designed, bound));
+    }
+
+
+    /// A position that rides the key from below its floor to full press.
+    template <typename S>
+    S moving_position(std::size_t i) {
+        return static_cast<S>(0.5 - 0.5 * std::cos(0.01 * static_cast<double>(i)));
+    }
+
+
+    /// tap.touche~ with its position a control.
+    template <typename S>
+    void the_key_meets_the_contract() {
+        using stage_type = cattools::touche_stage<S, 2, true>;
+        cattools::touche_spec spec{};
+        spec.position    = 0.7;
+        const auto stage = *stage_type::from_spec(spec.with_rate_hz(k_rate));
+        const auto sig   = catenae_test::signals(&moving_position<S>);
+        EXPECT_TRUE(catenae_test::reset_ignores_storage(stage, 1000, sig));
+        EXPECT_TRUE(catenae_test::counts_are_exact(stage, 2000, sig));
+        EXPECT_TRUE(catenae_test::arrival_numbers_hold(stage, true, 64, sig));
+        EXPECT_TRUE(catenae_test::splitting_is_bit_exact(stage, 1500, sig));
+        const S rest = stage.design().position;
+        EXPECT_TRUE(catenae_test::held_is_run_repeating(stage, sig,
+                                                        catenae_test::signals([rest](std::size_t) { return rest; })));
+        EXPECT_TRUE(catenae_test::wild_control_is_clamped(stage, catenae_test::signals(&wild<S, &moving_position<S>>),
+                                                          std::make_tuple(&stage_type::held_position)));
+        // At the design's position it is the key whose position is its design's, bit for bit.
+        const auto designed = *cattools::touche_stage<S, 2, false>::from_spec(spec.with_rate_hz(k_rate));
+        EXPECT_TRUE(catenae_test::steady_control_is_its_design(
+            stage, catenae_test::signals([rest](std::size_t) { return rest; }), designed, 0.0));
+    }
+
+
+    /// A ribbon gliding 12 to 40 semitones above A1 under a vibrato, in octaves about Nyquist at
+    /// the battery's rate.
+    template <typename S>
+    S moving_ribbon(std::size_t i) {
+        const double t     = static_cast<double>(i);
+        const double semis = 26.0 - 14.0 * std::cos(0.0007 * t) + 0.3 * std::sin(0.0072 * t);
+        return static_cast<S>((semis - 12.0 * std::log2(k_rate / 110.0)) / 12.0);
+    }
+
+
+    /// A ribbon's value held where it gives the same semitones: below -1,000 octaves, or not a
+    /// number, is A1; above 1,000 is the ribbon's top.
+    template <typename S>
+    S held_ribbon(S o) {
+        return o >= S(-1000) ? (o <= S(1000) ? o : S(1000)) : S(-1000);
+    }
+
+
+    /// tap.ondes~, a generator, in an emit: its ribbon a control, and its key too where `Signal`.
+    template <typename S, bool Signal>
+    void the_voice_meets_the_contract() {
+        using voice_type = cattools::ondes_voice<S, Signal>;
+        using stage_type = catenae::emit<1, voice_type>;
+        static_assert(catenae::generator_traits<voice_type>::opted_in, "a generator");
+        static_assert(sizeof(voice_type) <= catenae::max_configuration_bytes, "a configuration within 512 bytes");
+        const auto voice  = *voice_type::from_spec(cattools::ondes_spec{}.with_rate_hz(k_rate));
+        const auto stage  = stage_type{voice};
+        const S    ribbon = voice.design().ribbon;
+        const S    key    = voice.design().key;
+        const auto check  = [&](const auto& sig, const auto& rest, const auto& wilder, const auto& clamps) {
+            EXPECT_TRUE(catenae_test::reset_ignores_storage(stage, 1000, sig));
+            EXPECT_TRUE(catenae_test::counts_are_exact(stage, 2000, sig));
+            EXPECT_TRUE(catenae_test::arrival_numbers_hold(stage, true, 64, sig));
+            EXPECT_TRUE(catenae_test::splitting_is_bit_exact(stage, 1500, sig));
+            EXPECT_TRUE(catenae_test::held_is_run_repeating(stage, sig, rest));
+            EXPECT_TRUE(catenae_test::wild_control_is_clamped(stage, wilder, clamps));
+        };
+        const auto at_ribbon = [ribbon](std::size_t) { return ribbon; };
+        if constexpr (Signal) {
+            const auto at_key = [key](std::size_t) { return key; };
+            check(catenae_test::signals(&moving_ribbon<S>, &moving_position<S>),
+                  catenae_test::signals(at_ribbon, at_key),
+                  catenae_test::signals(&wild<S, &moving_ribbon<S>>, &wild<S, &moving_position<S>>),
+                  std::make_tuple(&held_ribbon<S>, &voice_type::held_key));
+        }
+        else {
+            check(catenae_test::signals(&moving_ribbon<S>), catenae_test::signals(at_ribbon),
+                  catenae_test::signals(&wild<S, &moving_ribbon<S>>), std::make_tuple(&held_ribbon<S>));
+        }
+    }
+
+} // namespace
+
+
+TEST(stage_contract, TheFiltersWhoseCutoffIsAControlMeetCatenaesContract) {
+    the_cutoff_meets_the_contract<cattools::ladder_filter<float, 2, true>, cattools::ladder_filter<float, 2>>(1e-5);
+    the_cutoff_meets_the_contract<cattools::ladder_filter<double, 2, true>, cattools::ladder_filter<double, 2>>(1e-12);
+    the_cutoff_meets_the_contract<cattools::diode_filter<float, 1, true>, cattools::diode_filter<float, 1>>(1e-5);
+    the_cutoff_meets_the_contract<cattools::diode_filter<double, 1, true>, cattools::diode_filter<double, 1>>(1e-12);
+    the_cutoff_meets_the_contract<cattools::svf_driven_stage<float, 2, true>, cattools::svf_driven_stage<float, 2>>(
+        1e-5);
+    the_cutoff_meets_the_contract<cattools::svf_driven_stage<double, 2, true>, cattools::svf_driven_stage<double, 2>>(
+        1e-12);
+}
+
+
+TEST(stage_contract, TheIntensityKeyWhosePositionIsAControlMeetsCatenaesContract) {
+    the_key_meets_the_contract<float>();
+    the_key_meets_the_contract<double>();
+}
+
+
+TEST(stage_contract, TheVoiceAGeneratorWithControlsMeetsCatenaesContractInAnEmit) {
+    the_voice_meets_the_contract<float, false>();
+    the_voice_meets_the_contract<float, true>();
+    the_voice_meets_the_contract<double, false>();
+    the_voice_meets_the_contract<double, true>();
 }

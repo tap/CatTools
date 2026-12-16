@@ -1,5 +1,5 @@
 /// @file ondes.h
-/// @brief `cattools::ondes_stage`: tap.ondes~, the Ondes Martenot's voice, a stage.
+/// @brief `cattools::ondes_voice`: tap.ondes~, the Ondes Martenot's voice, a stage.
 ///
 /// tap.ondes~, carried from TapTools' `ondes.h` at a2b2260: the instrument without its diffuseur,
 /// after Najnudel, Hélie, Roze and Boutin's reductions of their circuit ("Simulation of an ondes
@@ -18,28 +18,34 @@
 /// Butterworth low-pass at 0.45 of the original Nyquist takes the output down; nothing is taken
 /// up, the source running fast.
 ///
-/// The ribbon is the input's first channel, in semitones above A1, as tap.ondes~'s left inlet is: a
-/// control at signal rate is one more channel until it moves to catenae's controls, and a host
-/// with no ribbon signal gives its attribute as that channel, which TapTools does not ramp. The key
-/// is the input's second channel where `Signal` is set, read every frame, as the right inlet is;
-/// otherwise it is the design's, ramped over the smoothing time as `touche.h`'s is. The drive and
-/// the level ramp too, each on its own, as TapTools' do. A change of the depth, the detector's
-/// time, the key's place, the polarity or the power stage applies from the next call; a change of
-/// the factor starts every filter and the detector from rest, as TapTools' does. In `double` every
-/// expression is TapTools', the decimator catenae's `butterworth`, which gives TapTools' numbers
-/// here; in `float` the voice runs in `float` over the curves and the key's table rounded to
-/// `float`. A frame calls `exp2` where the ribbon moved, and `cos` and `sqrt` at each step of the
-/// factor.
+/// The voice is a catenae generator: it has no input, and the ribbon is a control of catenae's
+/// `unit::octaves`, octaves about Nyquist, read every frame, as tap.ondes~'s left inlet is. The
+/// voice takes it back to semitones above A1, held to 0 to 72 and 0 for not a number, and to Hz
+/// where it moved; a host gives it as a MIDI note (A1 is 33), and the round trip through octaves
+/// puts the `double` voice within 4.0e-14 of TapTools' (`compare/ondes.cpp`), which given the
+/// semitones themselves it matched bit for bit. Where `Signal` is set the key is a control too, of
+/// `unit::level`, 0 to 1 of its travel and 0 for not a number, read every frame, as the right inlet
+/// is (TapTools' `process(semitones, key)`); otherwise it is the design's, ramped over the
+/// smoothing time as `touche.h`'s is. `generate_held` carries on at the last frame's ribbon and
+/// key, or the design's (`ribbon`, 24 semitones by default, TapTools' 220 Hz, and `key`) before any
+/// frame, and a new design's ribbon or key takes over from the controls'. The drive and the level
+/// ramp, each on its own, as TapTools' do. A change of the depth, the detector's time, the key's
+/// place, the polarity or the power stage applies from the next call; a change of the factor starts
+/// every filter and the detector from rest, as TapTools' does. In `double` every other expression
+/// is TapTools', the decimator catenae's `butterworth`, which gives TapTools' numbers here; in
+/// `float` the voice runs in `float` over the curves and the key's table rounded to `float`. A
+/// frame calls `exp2` where the ribbon moved, and `cos` and `sqrt` at each step of the factor.
 ///
 /// | Contract   |                                                                                     |
 /// |------------|-------------------------------------------------------------------------------------|
-/// | Ports      | `port<S, 1>` in, the ribbon, or `port<S, 2>`, the ribbon and the key, where `Signal`; |
-/// |            | `port<S, 1>` out                                                                     |
-/// | Spec       | key 0 to 1; depth 0 to 1; detector 0.005 to 20 ms; drive 0 to 8; the key's place;     |
-/// |            | polarity; the power stage; level; factor 1, 2, 4 or 8; smoothing ms                   |
+/// | Ports      | a generator: `port<S, 1>` out, no input                                              |
+/// | Controls   | the ribbon, `unit::octaves`; the key, `unit::level`, where `Signal`; held, the last   |
+/// |            | frame's or the design's                                                               |
+/// | Spec       | ribbon 0 to 72; key 0 to 1; depth 0 to 1; detector 0.005 to 20 ms; drive 0 to 8;      |
+/// |            | the key's place; polarity; the power stage; level; factor 1, 2, 4 or 8; smoothing ms   |
 /// | Formats    | `float` and `double`                                                                 |
-/// | Latency    | not exact: a source, whose decimator delays it                                        |
-/// | Tail       | endless: the oscillators run while the key is down (`endless_tail`)                   |
+/// | Latency    | none, a generator's; its decimator delays what it makes                               |
+/// | Tail       | none, a generator's; the oscillators run while the key is down                        |
 /// | Refused    | a number not finite, `invalid_argument`; a rate not above 0, `out_of_range`          |
 /// | Not ported | the waveform registers, which no source gives, as in TapTools                         |
 ///
@@ -66,7 +72,6 @@
 #include "cattools/namespace.h"
 #include "cattools/support/numbers.h"
 #include "cattools/support/ramp.h"
-#include "cattools/support/tail.h"
 #include "cattools/touche.h"
 #include "cattools/triode.h"
 
@@ -82,6 +87,7 @@ enum class ondes_key_place : int {
 
 /// tap.ondes~'s attributes, in its units, at its defaults.
 struct ondes_spec {
+    double          ribbon     = 24.0;                   ///< semitones above A1 (55 Hz), 0 to 72
     double          key        = 1.0;                    ///< 0 to 1 of the key's travel
     double          depth      = 1.0;                    ///< the second oscillator's amplitude
     double          detect     = 0.2;                    ///< the detector's time constant, ms
@@ -111,6 +117,8 @@ struct ondes_design {
     const triode_curve<S>* preamp;      ///< 6C5 at the preamplifier's
     const triode_curve<S>* power_curve; ///< 2A3 at the power amplifier's
     decimator              down;        ///< at 0.45 of the original Nyquist
+    S                      ribbon;      ///< the ribbon's rest, octaves about Nyquist
+    S                      semitones;   ///< semitones above A1 at Nyquist, 12 log2(fs / 110)
     S                      key;         ///< 0 to 1 of the travel
     S                      drive;       ///< times nominal
     S                      level;       ///< linear
@@ -139,28 +147,44 @@ struct ondes_design {
 };
 
 
-/// tap.ondes~: the ribbon in, and the key where `Signal` is set; the voice out.
-template <typename S, bool Signal = false>
-class ondes_stage : public catenae::one_to_one {
-    static constexpr std::size_t k_in_width = Signal ? 2 : 1;
+namespace detail {
 
+    /// The ribbon a control of `unit::octaves`, and the key one of `unit::level` where `Signal`.
+    template <typename S, bool Signal>
+    struct ondes_controls {
+        using controls = catenae::control_list<catenae::control_port_for<S, catenae::unit::octaves>>; ///< the ribbon
+    };
+
+    template <typename S>
+    struct ondes_controls<S, true> {
+        using controls = catenae::control_list<catenae::control_port_for<S, catenae::unit::octaves>,
+                                               catenae::control_port_for<S, catenae::unit::level>>; ///< ribbon, key
+    };
+
+} // namespace detail
+
+
+/// tap.ondes~, a generator: the ribbon a control, and the key one too where `Signal` is set; the
+/// voice out.
+template <typename S, bool Signal = false>
+class ondes_voice : public detail::ondes_controls<S, Signal> {
   public:
-    using input_port                        = catenae::port<S, k_in_width>; ///< the ribbon, then the key
-    using output_port                       = catenae::port<S, 1>;          ///< the voice
-    using workspace                         = catenae::no_workspace;        ///< nothing
-    using sample_type                       = S;                            ///< its type
-    using design_type                       = ondes_design<S>;              ///< what it runs
-    using spec_type                         = ondes_spec;                   ///< what a design is made from
-    static constexpr bool is_in_place       = !Signal;
-    static constexpr bool has_exact_latency = false; ///< a source behind a decimator
+    using output_port = catenae::port<S, 1>; ///< the voice
+    using sample_type = S;                   ///< its type
+    using design_type = ondes_design<S>;     ///< what it runs
+    using spec_type   = ondes_spec;          ///< what a design is made from
 
     /// The stage's memory.
     struct state {
         coefficient_ramp<S, 1>                     key;    ///< the key's position
         coefficient_ramp<S, 1>                     drive;  ///< the drive
         coefficient_ramp<S, 1>                     level;  ///< the level
+        S                                          rest;   ///< the design's ribbon it last took up
+        S                                          press0; ///< and its key
+        S                                          ribbon; ///< the ribbon's last control, octaves
         S                                          semis;  ///< the ribbon the frequency is for
         S                                          hz;     ///< its frequency
+        S                                          press;  ///< the key's last control, 0 to 1
         S                                          phase;  ///< the envelope's, 0 to 1
         S                                          env;    ///< the detector's
         std::array<triode_channel<S>, 3>           tube;   ///< the three triodes' filters
@@ -171,16 +195,16 @@ class ondes_stage : public catenae::one_to_one {
     };
 
     /// A voice of `design`.
-    explicit ondes_stage(const design_type& design) noexcept
+    explicit ondes_voice(const design_type& design) noexcept
     : m_design(design) {}
 
     /// The voice of `spec` at its rate, or the designer's status. Outside the audio path.
-    static catenae::expected<ondes_stage, catenae::status> from_spec(const ondes_spec& spec) noexcept {
+    static catenae::expected<ondes_voice, catenae::status> from_spec(const ondes_spec& spec) noexcept {
         const auto design = design_type::from_spec(spec);
         if (!design) {
             return catenae::unexpected<catenae::status>(design.error());
         }
-        return ondes_stage(*design);
+        return ondes_voice(*design);
     }
 
     /// The design it runs or ramps to.
@@ -194,61 +218,105 @@ class ondes_stage : public catenae::one_to_one {
         m_design = design;
     }
 
-    /// At rest: the detector discharged, every filter empty, at the design's key, drive and
-    /// level.
+    /// At rest: the detector discharged, every filter empty, the ribbon and the key at the
+    /// design's, the drive and the level too.
     void reset(state& st) const noexcept {
         st = state{};
         st.key.snap({m_design.key});
         st.drive.snap({m_design.drive});
         st.level.snap({m_design.level});
-        st.semis  = S(-1);
+        st.rest   = m_design.ribbon;
+        st.press0 = m_design.key;
+        st.ribbon = m_design.ribbon;
+        st.semis  = semitones_of(m_design.ribbon);
+        st.hz     = hz_of(st.semis);
+        st.press  = m_design.key;
         st.factor = m_design.factor;
         st.down   = {}; // a Butterworth rests at zero
     }
 
-    /// The decimator's delay at low frequencies, in frames.
-    catenae::stage_latency latency() const noexcept {
-        if (m_design.factor == 1) {
-            return {0.0f, 0.0f};
+    /// The voice, the ribbon each frame's value in `ribbon`, octaves about Nyquist.
+    template <bool B = Signal, std::enable_if_t<!B, int> = 0>
+    void generate(state& st, catenae::span<S> out, catenae::span<const S> ribbon) const noexcept {
+        frames(st, out, ribbon.data(), nullptr);
+    }
+
+    /// The voice, the ribbon and the key each frame's values in `ribbon` and `key`.
+    template <bool B = Signal, std::enable_if_t<B, int> = 0>
+    void generate(state& st, catenae::span<S> out, catenae::span<const S> ribbon,
+                  catenae::span<const S> key) const noexcept {
+        frames(st, out, ribbon.data(), key.data());
+    }
+
+    /// The same with every control held: the last frame's values, or the design's.
+    void generate_held(state& st, catenae::span<S> out) const noexcept {
+        frames(st, out, nullptr, nullptr);
+    }
+
+    /// Semitones above A1 for a ribbon control's value in octaves about Nyquist, held to 0 to 72,
+    /// 0 for one that is not a number.
+    S semitones_of(S octaves) const noexcept {
+        const S semis = S(12) * octaves + m_design.semitones;
+        return semis >= S(0) ? (semis <= S(72) ? semis : S(72)) : S(0);
+    }
+
+    /// The key's position for a control's value: held to 0 to 1, 0, silence, for not a number.
+    static S held_key(S p) noexcept {
+        return p >= S(0) ? (p <= S(1) ? p : S(1)) : S(0);
+    }
+
+  private:
+    static constexpr S k_pi = S(detail::k_pi);
+
+    // The ribbon's frequency, the paper's Eq. 7.
+    static S hz_of(S semis) noexcept {
+        return std::clamp(S(55) * std::exp2(semis / S(12)), S(20), S(4000));
+    }
+
+    // A new design's ribbon and key take over from the controls' last values.
+    void take_up(state& st) const noexcept {
+        if (detail::differs(m_design.ribbon, st.rest)) {
+            st.rest   = m_design.ribbon;
+            st.ribbon = m_design.ribbon;
+            st.semis  = semitones_of(m_design.ribbon);
+            st.hz     = hz_of(st.semis);
         }
-        const auto one = m_design.down.latency();
-        const auto f   = static_cast<float>(m_design.factor);
-        return {one.nominal / f, one.deviation / f};
+        if (detail::differs(m_design.key, st.press0)) {
+            st.press0 = m_design.key;
+            st.press  = m_design.key;
+        }
     }
 
-    /// Endless: a source.
-    static constexpr std::size_t tail_frames() noexcept {
-        return endless_tail;
+    // The ribbon's control: to semitones above A1 and to Hz, where it moved.
+    void read_ribbon(state& st, S octaves) const noexcept {
+        if (detail::differs(octaves, st.ribbon)) {
+            st.ribbon     = octaves;
+            const S semis = semitones_of(octaves);
+            if (detail::differs(semis, st.semis)) {
+                st.semis = semis;
+                st.hz    = hz_of(semis);
+            }
+        }
     }
 
-    /// Endless: a source.
-    static constexpr std::size_t practical_tail_frames() noexcept {
-        return endless_tail;
-    }
-
-    /// None stated.
-    static constexpr float flush_residue() noexcept {
-        return 0.0f;
-    }
-
-    /// The voice for the ribbon (and the key) in `in`, into `out`.
-    std::size_t run(state& st, workspace&, catenae::span<const S> in, catenae::span<S> out) const noexcept {
-        const design_type& d      = m_design;
-        const std::size_t  frames = std::min(in.size() / k_in_width, out.size());
+    // The voice into `out`, the ribbon and the key each frame's where they are given.
+    void frames(state& st, catenae::span<S> out, const S* ribbon, const S* key) const noexcept {
+        const design_type& d = m_design;
         if (st.factor != d.factor) {
             reset_filters(st);
         }
         st.key.follow({d.key}, d.ramp_frames);
         st.drive.follow({d.drive}, d.ramp_frames);
         st.level.follow({d.level}, d.ramp_frames);
+        take_up(st);
         const S    nominal[3] = {S(0.9), S(0.6), S(0.5)};
         const bool before     = d.key_place == ondes_key_place::before;
-        for (std::size_t n = 0; n < frames; ++n) {
-            // The ribbon: semitones above A1 to Hz, where it moved.
-            const S semis = std::clamp(in[n * k_in_width], S(0), S(72));
-            if (detail::differs(semis, st.semis)) {
-                st.semis = semis;
-                st.hz    = std::clamp(S(55) * std::exp2(semis / S(12)), S(20), S(4000));
+        for (std::size_t n = 0; n < out.size(); ++n) {
+            if (ribbon != nullptr) {
+                read_ribbon(st, ribbon[n]);
+            }
+            if (key != nullptr) {
+                st.press = held_key(key[n]);
             }
             st.drive.tick();
             st.level.tick();
@@ -259,8 +327,7 @@ class ondes_stage : public catenae::one_to_one {
             for (int i = 0; i < 3; ++i) {
                 grid[i] = std::clamp(std::max(S(0.001), nominal[i] * drive), S(0.001), S(40));
             }
-            const S ramped   = d.key_curve->at(st.key.current[0]);
-            const S key_gain = Signal ? d.key_curve->at(std::clamp(in[n * k_in_width + 1], S(0), S(1))) : ramped;
+            const S key_gain = d.key_curve->at(Signal ? st.press : st.key.current[0]);
 
             S y = S(0);
             for (int j = 0; j < d.factor; ++j) {
@@ -277,11 +344,8 @@ class ondes_stage : public catenae::one_to_one {
             const S keyed = before ? st.dc_y1 : st.dc_y1 * key_gain;
             out[n]        = keyed * level;
         }
-        return frames;
     }
 
-  private:
-    static constexpr S k_pi = S(detail::k_pi);
 
     void reset_filters(state& st) const noexcept {
         st.phase  = S(0);
@@ -329,8 +393,8 @@ template <typename S>
 catenae::expected<ondes_design<S>, catenae::status> ondes_design<S>::from_spec(const ondes_spec& spec) noexcept {
     const double rate = spec.rate_hz;
     if (!(std::isfinite(spec.key) && std::isfinite(spec.depth) && std::isfinite(spec.detect)
-          && std::isfinite(spec.drive) && std::isfinite(spec.level) && std::isfinite(spec.smooth)
-          && std::isfinite(rate))) {
+          && std::isfinite(spec.ribbon) && std::isfinite(spec.drive) && std::isfinite(spec.level)
+          && std::isfinite(spec.smooth) && std::isfinite(rate))) {
         return catenae::unexpected<catenae::status>(catenae::status::invalid_argument);
     }
     if (!(rate > 0.0)) {
@@ -347,6 +411,8 @@ catenae::expected<ondes_design<S>, catenae::status> ondes_design<S>::from_spec(c
     d.demod       = &triode_curve<S>::of(triode_tube::t6c5, triode_point::demodulator);
     d.preamp      = &triode_curve<S>::of(triode_tube::t6c5, triode_point::preamplifier);
     d.power_curve = &triode_curve<S>::of(triode_tube::t2a3, triode_point::power);
+    d.ribbon      = static_cast<S>((std::clamp(spec.ribbon, 0.0, 72.0) - 12.0 * std::log2(rate / 110.0)) / 12.0);
+    d.semitones   = static_cast<S>(12.0 * std::log2(rate / 110.0));
     d.key         = static_cast<S>(std::clamp(spec.key, 0.0, 1.0));
     d.drive       = static_cast<S>(std::clamp(spec.drive, 0.0, 8.0));
     d.level       = static_cast<S>(spec.level);
@@ -366,7 +432,7 @@ catenae::expected<ondes_design<S>, catenae::status> ondes_design<S>::from_spec(c
 
 /// tap.ondes~ as a host holds it.
 template <typename S, bool Signal = false>
-using ondes = host<ondes_stage<S, Signal>>;
+using ondes = host<ondes_voice<S, Signal>>;
 
 CATTOOLS_END_NAMESPACE
 
@@ -374,7 +440,7 @@ CATTOOLS_END_NAMESPACE
 namespace catenae {
 
     template <typename S, bool Signal>
-    struct is_stage<cattools::ondes_stage<S, Signal>> : std::true_type {};
+    struct is_generator<cattools::ondes_voice<S, Signal>> : std::true_type {};
 
 } // namespace catenae
 

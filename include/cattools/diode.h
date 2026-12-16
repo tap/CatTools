@@ -26,19 +26,28 @@
 /// a pass, and nothing else of the maths library. `diode_core` is the same core for a stage
 /// whose cutoff moves every frame, as the TB-303 voice's does.
 ///
+/// Where `Signal` is set the cutoff is a control of catenae's `unit::frequency`, a fraction of
+/// Nyquist, read every frame, as tap.diode~'s right inlet is (TapTools' `process(x, cutoff_hz)`): a
+/// value is held to 0 to 1, 0 for not a number, then in Hz to 10 to 20,000 and to 0.49 of the
+/// factor's rate, and each stage's g made from it as the design makes it, `tan` called where the
+/// value moved; that path does not ramp the cutoff, as TapTools' signal does not. `run_held`
+/// carries on at the last frame's cutoff, or the design's before any frame, and a new design's
+/// cutoff takes over from the control's. A host is given the cutoff in Hz; the round trip to a
+/// fraction of Nyquist and back puts the `double` filter within 2.6e-13 of TapTools' (`compare/`).
+///
 /// | Contract   |                                                                                     |
 /// |------------|-------------------------------------------------------------------------------------|
 /// | Ports      | `port<S, Ch>` in and out, interleaved, in place                                      |
+/// | Controls   | where `Signal`, the cutoff, `unit::frequency`; held, the last frame's or the design's |
 /// | Spec       | factor, solver; gain dB; frequency 10 Hz to 20 kHz; resonance 0 to 1.5;               |
 /// |            | drive -24 to 24 dB; feedback high-pass 0 to 2 kHz; smoothing ms                       |
 /// | Formats    | `float` and `double`                                                                 |
 /// | Latency    | not exact: the two low-passes' delay at low frequencies, at the factor's rate         |
 /// | Tail       | endless: past a resonance of about 1.1 it can sing on (`endless_tail`)                |
 /// | Refused    | a number not finite, `invalid_argument`; a rate not above 0, `out_of_range`          |
-/// | Not ported | the preset slots and their morph, and a cutoff at signal rate                        |
+/// | Not ported | the preset slots and their morph                                                     |
 ///
-/// Not ported: TapTools' sixteen preset slots and the morph between them, which are the host's,
-/// and the cutoff at signal rate, not yet moved to catenae's controls as `svf.h`'s is.
+/// Not ported: TapTools' sixteen preset slots and the morph between them, which are the host's.
 //
 // Copyright 2026 Timothy Place
 
@@ -55,6 +64,8 @@
 #include "catenae/stage.h"
 #include "cattools/host.h"
 #include "cattools/namespace.h"
+#include "cattools/support/cutoff.h"
+#include "cattools/support/numbers.h"
 #include "cattools/support/oversampling.h"
 #include "cattools/support/ramp.h"
 #include "cattools/support/tail.h"
@@ -237,6 +248,9 @@ struct diode_design {
     enum number : std::size_t { g, k, gh, in_gain, out_gain, count };
 
     std::array<S, count> numbers;     ///< the core's
+    S                    half_rate;   ///< Nyquist, Hz: a cutoff control's 1
+    S                    fs_os;       ///< the factor's rate, Hz
+    S                    rest_cutoff; ///< the cutoff in fractions of Nyquist: a control's rest
     diode_solver         solver;      ///< the loop's solver
     oversampling<S>      oversampler; ///< the factor and its low-passes
     std::uint32_t        ramp_frames; ///< frames a change of the numbers takes
@@ -247,9 +261,10 @@ struct diode_design {
 };
 
 
-/// tap.diode~'s diode ladder over `Ch` interleaved channels.
-template <typename S, std::size_t Ch>
-class diode_filter : public catenae::one_to_one {
+/// tap.diode~'s diode ladder over `Ch` interleaved channels; with `Signal`, its cutoff a control
+/// of `unit::frequency`.
+template <typename S, std::size_t Ch, bool Signal = false>
+class diode_filter : public catenae::one_to_one, public detail::cutoff_controls<S, Signal> {
   public:
     using input_port                        = catenae::port<S, Ch>;  ///< the input
     using output_port                       = catenae::port<S, Ch>;  ///< the filter
@@ -271,6 +286,9 @@ class diode_filter : public catenae::one_to_one {
         coefficient_ramp<S, design_type::count> ramp;   ///< the numbers it runs
         std::array<channel, Ch>                 ch;     ///< each channel's
         int                                     factor; ///< the factor it runs at
+        S                                       rest;   ///< the design's cutoff it last took up
+        S                                       cutoff; ///< a control's last value, at rest the design's
+        S                                       g;      ///< the g it gives
     };
 
     /// A diode ladder of `design`.
@@ -302,6 +320,9 @@ class diode_filter : public catenae::one_to_one {
         clear_channels(st);
         st.factor = m_design.oversampler.factor();
         st.ramp.snap(m_design.numbers);
+        st.rest   = m_design.rest_cutoff;
+        st.cutoff = m_design.rest_cutoff;
+        st.g      = g_of(m_design.rest_cutoff);
     }
 
     /// The low-passes' delay at low frequencies, in frames.
@@ -330,7 +351,34 @@ class diode_filter : public catenae::one_to_one {
     }
 
     /// The diode ladder over `in` into `out`.
+    template <bool B = Signal, std::enable_if_t<!B, int> = 0>
     std::size_t run(state& st, workspace&, catenae::span<const S> in, catenae::span<S> out) const noexcept {
+        return run_frames(st, in, out, nullptr);
+    }
+
+    /// The same, the cutoff each frame's value in `cutoff`, a fraction of Nyquist.
+    template <bool B = Signal, std::enable_if_t<B, int> = 0>
+    std::size_t run(state& st, workspace&, catenae::span<const S> in, catenae::span<S> out,
+                    catenae::span<const S> cutoff) const noexcept {
+        return run_frames(st, in, out, cutoff.data());
+    }
+
+    /// The same with the cutoff held: the last frame's, or the design's.
+    template <bool B = Signal, std::enable_if_t<B, int> = 0>
+    std::size_t run_held(state& st, workspace&, catenae::span<const S> in, catenae::span<S> out) const noexcept {
+        return run_frames(st, in, out, nullptr);
+    }
+
+    /// Each stage's g a cutoff control's value gives: the value held to [0, 1], 0 for not a
+    /// number, in Hz held to 10 to 20,000, as the design holds its frequency.
+    S g_of(S cutoff) const noexcept {
+        const S hz = std::clamp(detail::held_cutoff(cutoff) * m_design.half_rate, S(10), S(20000));
+        return diode_core<S>::stage_gain(hz, m_design.fs_os);
+    }
+
+  private:
+    // The frames of `in` into `out`, the cutoff each frame's in `cutoff` where there is one.
+    std::size_t run_frames(state& st, catenae::span<const S> in, catenae::span<S> out, const S* cutoff) const noexcept {
         const std::size_t frames = std::min(in.size(), out.size()) / Ch;
         if (st.factor != m_design.oversampler.factor()) {
             clear_channels(st);
@@ -340,10 +388,26 @@ class diode_filter : public catenae::one_to_one {
         else {
             st.ramp.follow(m_design.numbers, m_design.ramp_frames);
         }
+        if constexpr (Signal) {
+            // A new design's cutoff takes over from the control's last value.
+            if (detail::differs(m_design.rest_cutoff, st.rest)) {
+                st.rest   = m_design.rest_cutoff;
+                st.cutoff = st.rest;
+                st.g      = g_of(st.rest);
+            }
+        }
         for (std::size_t n = 0; n < frames; ++n) {
             st.ramp.tick();
-            const auto&         v = st.ramp.current;
-            const diode_core<S> core{v[design_type::g], v[design_type::k], v[design_type::gh], v[design_type::in_gain],
+            const auto& v = st.ramp.current;
+            S           g = v[design_type::g];
+            if constexpr (Signal) {
+                if (cutoff != nullptr && detail::differs(cutoff[n], st.cutoff)) {
+                    st.cutoff = cutoff[n];
+                    st.g      = g_of(cutoff[n]);
+                }
+                g = st.g;
+            }
+            const diode_core<S> core{g, v[design_type::k], v[design_type::gh], v[design_type::in_gain],
                                      m_design.solver};
             for (std::size_t c = 0; c < Ch; ++c) {
                 channel& ch = st.ch[c];
@@ -354,7 +418,6 @@ class diode_filter : public catenae::one_to_one {
         return frames;
     }
 
-  private:
     static void clear_channels(state& st) noexcept {
         for (channel& ch : st.ch) {
             ch.os = {};
@@ -382,6 +445,9 @@ catenae::expected<diode_design<S>, catenae::status> diode_design<S>::from_spec(c
     d.oversampler       = oversampling<S>::build(spec.oversample);
     d.ramp_frames       = ramp_frames_of(std::max(0.0, spec.smooth), rate);
     const S fs_os       = static_cast<S>(rate) * static_cast<S>(d.oversampler.factor());
+    d.half_rate         = static_cast<S>(rate * 0.5);
+    d.fs_os             = fs_os;
+    d.rest_cutoff       = static_cast<S>(std::clamp(spec.frequency, 10.0, 20000.0) * (2.0 / rate));
     d.numbers[g]        = diode_core<S>::stage_gain(static_cast<S>(std::clamp(spec.frequency, 10.0, 20000.0)), fs_os);
     d.numbers[k]        = S(17) * static_cast<S>(std::clamp(spec.resonance, 0.0, 1.5));
     d.numbers[gh]       = diode_core<S>::high_pass_gain(static_cast<S>(std::clamp(spec.fbhp, 0.0, 2000.0)), fs_os);
@@ -395,13 +461,17 @@ catenae::expected<diode_design<S>, catenae::status> diode_design<S>::from_spec(c
 template <typename S, std::size_t Ch = 1>
 using diode = host<diode_filter<S, Ch>>;
 
+/// tap.diode~ with its cutoff at signal rate, as a host holds it.
+template <typename S, std::size_t Ch = 1>
+using diode_signal = host<diode_filter<S, Ch, true>>;
+
 CATTOOLS_END_NAMESPACE
 
 
 namespace catenae {
 
-    template <typename S, std::size_t Ch>
-    struct is_stage<cattools::diode_filter<S, Ch>> : std::true_type {};
+    template <typename S, std::size_t Ch, bool Signal>
+    struct is_stage<cattools::diode_filter<S, Ch, Signal>> : std::true_type {};
 
 } // namespace catenae
 

@@ -24,20 +24,29 @@
 /// and stops below 1e-6, where `double`'s are 1e-7 and 1e-12; on the audio path the stage calls
 /// `tanh` (four or five a pass) and nothing else of the maths library.
 ///
+/// Where `Signal` is set the cutoff is a control of catenae's `unit::frequency`, a fraction of
+/// Nyquist, read every frame, as tap.ladder~'s right inlet is (TapTools' `process(x, cutoff_hz)`):
+/// a value is held to 0 to 1, 0 for not a number, then in Hz to 10 to 20,000 and to 0.49 of the
+/// factor's rate, and G made from it as the design makes it, `tan` called where the value moved;
+/// that path does not ramp the cutoff, as TapTools' signal does not. `run_held` carries on at the
+/// last frame's cutoff, or the design's before any frame, and a new design's cutoff takes over from
+/// the control's. A host is given the cutoff in Hz; the round trip to a fraction of Nyquist and
+/// back puts the `double` filter within 1.5e-12 of TapTools' (`compare/`).
+///
 /// | Contract   |                                                                                     |
 /// |------------|-------------------------------------------------------------------------------------|
 /// | Ports      | `port<S, Ch>` in and out, interleaved, in place                                      |
+/// | Controls   | where `Signal`, the cutoff, `unit::frequency`; held, the last frame's or the design's |
 /// | Spec       | response, factor, solver; gain dB; frequency 10 Hz to 20 kHz; resonance 0 to 1.1;     |
 /// |            | drive -24 to 24 dB; comp, asym 0 to 1; smoothing ms                                   |
 /// | Formats    | `float` and `double`                                                                 |
 /// | Latency    | not exact: the two low-passes' delay at low frequencies, at the factor's rate         |
 /// | Tail       | endless: from a resonance of 1 it oscillates on (`endless_tail`)                      |
 /// | Refused    | a number not finite, `invalid_argument`; a rate not above 0, `out_of_range`          |
-/// | Not ported | the preset slots and their morph, and a cutoff at signal rate                        |
+/// | Not ported | the preset slots and their morph                                                     |
 ///
 /// Not ported: TapTools' sixteen preset slots and the morph between them, which are the host's
-/// (a spec is the slot, and a host that sets one with a smoothing time morphs to it), and the
-/// cutoff at signal rate, not yet moved to catenae's controls as `svf.h`'s is.
+/// (a spec is the slot, and a host that sets one with a smoothing time morphs to it).
 //
 // Copyright 2026 Timothy Place
 
@@ -54,6 +63,8 @@
 #include "catenae/stage.h"
 #include "cattools/host.h"
 #include "cattools/namespace.h"
+#include "cattools/support/cutoff.h"
+#include "cattools/support/numbers.h"
 #include "cattools/support/oversampling.h"
 #include "cattools/support/ramp.h"
 #include "cattools/support/tail.h"
@@ -99,6 +110,9 @@ struct ladder_design {
     enum number : std::size_t { g_cap, k, in_gain, out_gain, bias, bias_tanh, count };
 
     std::array<S, count> numbers;     ///< the core's
+    S                    half_rate;   ///< Nyquist, Hz: a cutoff control's 1
+    S                    fs_os;       ///< the factor's rate, Hz
+    S                    rest_cutoff; ///< the cutoff in fractions of Nyquist: a control's rest
     ladder_mode          mode;        ///< the response
     ladder_solver        solver;      ///< the loop's solver
     oversampling<S>      oversampler; ///< the factor and its low-passes
@@ -110,9 +124,10 @@ struct ladder_design {
 };
 
 
-/// tap.ladder~'s transistor ladder over `Ch` interleaved channels.
-template <typename S, std::size_t Ch>
-class ladder_filter : public catenae::one_to_one {
+/// tap.ladder~'s transistor ladder over `Ch` interleaved channels; with `Signal`, its cutoff a
+/// control of `unit::frequency`.
+template <typename S, std::size_t Ch, bool Signal = false>
+class ladder_filter : public catenae::one_to_one, public detail::cutoff_controls<S, Signal> {
   public:
     using input_port                        = catenae::port<S, Ch>;  ///< the input
     using output_port                       = catenae::port<S, Ch>;  ///< the filter
@@ -134,6 +149,9 @@ class ladder_filter : public catenae::one_to_one {
         coefficient_ramp<S, design_type::count> ramp;   ///< the numbers it runs
         std::array<channel, Ch>                 ch;     ///< each channel's
         int                                     factor; ///< the factor it runs at
+        S                                       rest;   ///< the design's cutoff it last took up
+        S                                       cutoff; ///< a control's last value, at rest the design's
+        S                                       g_cap;  ///< the G it gives
     };
 
     /// A ladder of `design`.
@@ -164,6 +182,9 @@ class ladder_filter : public catenae::one_to_one {
         st        = state{};
         st.factor = m_design.oversampler.factor();
         st.ramp.snap(m_design.numbers);
+        st.rest   = m_design.rest_cutoff;
+        st.cutoff = m_design.rest_cutoff;
+        st.g_cap  = g_cap_of(m_design.rest_cutoff);
     }
 
     /// The low-passes' delay at low frequencies, in frames.
@@ -192,22 +213,75 @@ class ladder_filter : public catenae::one_to_one {
     }
 
     /// The ladder over `in` into `out`.
+    template <bool B = Signal, std::enable_if_t<!B, int> = 0>
     std::size_t run(state& st, workspace&, catenae::span<const S> in, catenae::span<S> out) const noexcept {
+        return run_frames(st, in, out, nullptr);
+    }
+
+    /// The same, the cutoff each frame's value in `cutoff`, a fraction of Nyquist.
+    template <bool B = Signal, std::enable_if_t<B, int> = 0>
+    std::size_t run(state& st, workspace&, catenae::span<const S> in, catenae::span<S> out,
+                    catenae::span<const S> cutoff) const noexcept {
+        return run_frames(st, in, out, cutoff.data());
+    }
+
+    /// The same with the cutoff held: the last frame's, or the design's.
+    template <bool B = Signal, std::enable_if_t<B, int> = 0>
+    std::size_t run_held(state& st, workspace&, catenae::span<const S> in, catenae::span<S> out) const noexcept {
+        return run_frames(st, in, out, nullptr);
+    }
+
+    /// The G a cutoff control's value gives: the value held to [0, 1], 0 for not a number, in Hz
+    /// held to 10 to 20,000 and to 0.49 of the factor's rate, as the design holds its frequency.
+    S g_cap_of(S cutoff) const noexcept {
+        constexpr S pi_s = S(detail::k_pi);
+        const S     hz   = std::clamp(detail::held_cutoff(cutoff) * m_design.half_rate, S(10), S(20000));
+        const S     fc   = std::min(hz, S(0.49) * m_design.fs_os);
+        const S     g    = std::tan(pi_s * fc / m_design.fs_os);
+        return g / (S(1) + g);
+    }
+
+  private:
+    // The frames of `in` into `out`, the cutoff each frame's in `cutoff` where there is one.
+    std::size_t run_frames(state& st, catenae::span<const S> in, catenae::span<S> out, const S* cutoff) const noexcept {
         const std::size_t frames = std::min(in.size(), out.size()) / Ch;
         follow(st);
+        if constexpr (Signal) {
+            // A new design's cutoff takes over from the control's last value.
+            if (detail::differs(m_design.rest_cutoff, st.rest)) {
+                st.rest   = m_design.rest_cutoff;
+                st.cutoff = st.rest;
+                st.g_cap  = g_cap_of(st.rest);
+            }
+        }
         for (std::size_t n = 0; n < frames; ++n) {
             st.ramp.tick();
-            for (std::size_t c = 0; c < Ch; ++c) {
-                channel&    ch  = st.ch[c];
-                const auto& v   = st.ramp.current;
-                const S     y   = m_design.oversampler.run(ch.os, in[n * Ch + c], [&](S x) { return core(ch, v, x); });
-                out[n * Ch + c] = y * v[design_type::out_gain];
+            if constexpr (Signal) {
+                if (cutoff != nullptr && detail::differs(cutoff[n], st.cutoff)) {
+                    st.cutoff = cutoff[n];
+                    st.g_cap  = g_cap_of(cutoff[n]);
+                }
+                std::array<S, design_type::count> v = st.ramp.current;
+                v[design_type::g_cap]               = st.g_cap;
+                frame(st, in, out, n, v);
+            }
+            else {
+                frame(st, in, out, n, st.ramp.current);
             }
         }
         return frames;
     }
 
-  private:
+    // Frame `n` at the numbers `v`.
+    void frame(state& st, catenae::span<const S> in, catenae::span<S> out, std::size_t n,
+               const std::array<S, design_type::count>& v) const noexcept {
+        for (std::size_t c = 0; c < Ch; ++c) {
+            channel& ch     = st.ch[c];
+            const S  y      = m_design.oversampler.run(ch.os, in[n * Ch + c], [&](S x) { return core(ch, v, x); });
+            out[n * Ch + c] = y * v[design_type::out_gain];
+        }
+    }
+
     static constexpr S k_eps   = sizeof(S) >= 8 ? S(1e-7) : S(3e-4);
     static constexpr S k_close = sizeof(S) >= 8 ? S(1e-12) : S(1e-6);
     static constexpr S k_flat  = sizeof(S) >= 8 ? S(1e-9) : S(1e-6);
@@ -324,6 +398,9 @@ catenae::expected<ladder_design<S>, catenae::status> ladder_design<S>::from_spec
     const S fc           = std::min(frequency, S(0.49) * fs_os);
     const S g            = std::tan(pi_s * fc / fs_os);
     d.numbers[g_cap]     = g / (S(1) + g);
+    d.half_rate          = static_cast<S>(rate * 0.5);
+    d.fs_os              = fs_os;
+    d.rest_cutoff        = static_cast<S>(std::clamp(spec.frequency, 10.0, 20000.0) * (2.0 / rate));
     d.numbers[k]         = S(4) * resonance;
     d.numbers[in_gain]   = std::pow(S(10), drive * S(0.05)) * (S(1) + comp * d.numbers[k]);
     d.numbers[out_gain]  = std::pow(S(10), static_cast<S>(spec.gain) * S(0.05));
@@ -337,13 +414,17 @@ catenae::expected<ladder_design<S>, catenae::status> ladder_design<S>::from_spec
 template <typename S, std::size_t Ch = 1>
 using ladder = host<ladder_filter<S, Ch>>;
 
+/// tap.ladder~ with its cutoff at signal rate, as a host holds it.
+template <typename S, std::size_t Ch = 1>
+using ladder_signal = host<ladder_filter<S, Ch, true>>;
+
 CATTOOLS_END_NAMESPACE
 
 
 namespace catenae {
 
-    template <typename S, std::size_t Ch>
-    struct is_stage<cattools::ladder_filter<S, Ch>> : std::true_type {};
+    template <typename S, std::size_t Ch, bool Signal>
+    struct is_stage<cattools::ladder_filter<S, Ch, Signal>> : std::true_type {};
 
 } // namespace catenae
 

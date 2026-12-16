@@ -9,9 +9,11 @@
 /// drive set to 0.5, 4, 20 and 1 V before blocks 0, 40, 80 and 120, and one set more with the
 /// corners moved. tap.ondes~: a ribbon gliding from 12 to 40 semitones under a vibrato, 9,600 frames
 /// at the three rates, in nine voicings (the defaults, each other factor, the key before the
-/// triodes, the polarity turned, the power stage, a shallow depth with a slower detector, and the
-/// key a signal), the key, the drive and the level set before blocks 0, 40, 80 and 120 with the
-/// smoothing at 20 ms, ramping as TapTools' do. tap.metallique~ and tap.palme~: noise at 0.8, 9,600
+/// triodes, the polarity turned, the power stage, a shallow depth with a slower detector, the key
+/// a signal, and the ribbon the attribute's, held), the key, the drive and the level set before
+/// blocks 0, 40, 80 and 120 with the smoothing at 20 ms, ramping as TapTools' do; the ribbon is
+/// catenae's control in octaves, given to the host as a MIDI note, so the voice's `double` distance
+/// is gated at its own bound. tap.metallique~ and tap.palme~: noise at 0.8, 9,600
 /// frames at the three rates, in six voicings each (the defaults, half mixed, linear transducer, a
 /// high body, a long bright one and a slow one; the palme harmonic, dark, in tune, at its lowest and
 /// at its highest), the drive, asymmetry, saturation, mix and level set before blocks 0, 40, 80 and
@@ -46,13 +48,14 @@ namespace cattools_compare {
 
         struct tally {
             const char* name;
+            double      bound   = k_double_bound;
             int         failing = 0;
             int         count   = 0;
             double      worst_d = 0.0;
             double      worst_f = 0.0;
 
             void add(double rate, int variant, double d, double f) {
-                const bool ok = d <= k_double_bound;
+                const bool ok = d <= bound;
                 if (!ok) {
                     std::printf("%-10s %6.0f %3d %12.3e %12.3e  FAIL\n", name, rate, variant, d, f);
                 }
@@ -77,11 +80,12 @@ namespace cattools_compare {
         /// A CatTools key over `in`, `in_ch` samples a frame, its spec `spec_at(change)` before blocks
         /// 0, 30, 60, 90 and 120.
         template <typename Object, typename SpecAt>
-        std::vector<double> touche_output(double rate, const std::vector<double>& x, std::size_t in_ch,
-                                          SpecAt spec_at) {
+        std::vector<double> touche_output(double rate, const std::vector<double>& x, std::size_t in_ch, SpecAt spec_at,
+                                          const std::vector<double>& position = {}) {
             using sample               = typename Object::value_type;
             auto                object = std::make_unique<Object>();
             std::vector<sample> in(x.begin(), x.end());
+            std::vector<sample> p(position.begin(), position.end());
             std::vector<sample> out(x.size() / in_ch);
             for (std::size_t b = 0; b * k_block < out.size(); ++b) {
                 if (b % 30 == 0) {
@@ -93,8 +97,14 @@ namespace cattools_compare {
                         static_cast<void>(object->set(p.with_rate_hz(rate)));
                     }
                 }
-                object->process(catenae::span<const sample>(in.data() + b * k_block * in_ch, k_block * in_ch),
-                                catenae::span<sample>(out.data() + b * k_block, k_block));
+                const catenae::span<const sample> from(in.data() + b * k_block * in_ch, k_block * in_ch);
+                const catenae::span<sample>       to(out.data() + b * k_block, k_block);
+                if constexpr (Object::takes_control) {
+                    object->process(from, to, catenae::span<const sample>(p.data() + b * k_block, k_block));
+                }
+                else {
+                    object->process(from, to);
+                }
             }
             return std::vector<double>(out.begin(), out.end());
         }
@@ -135,21 +145,19 @@ namespace cattools_compare {
                     }
                     else {
                         // The position a signal: a sine from below the floor to past full press.
-                        std::vector<double> in(2 * k_touche_frames);
+                        std::vector<double> position(k_touche_frames);
                         kernel.prepare(rate);
                         for (std::size_t n = 0; n < k_touche_frames; ++n) {
-                            const double p =
+                            position[n] =
                                 0.55
                                 + 0.55 * std::sin(2.0 * 3.14159265358979323846 * 3.0 * static_cast<double>(n) / rate);
-                            in[2 * n]     = x[n];
-                            in[2 * n + 1] = p;
-                            reference[n]  = kernel.process(x[n], p);
+                            reference[n] = kernel.process(x[n], position[n]);
                         }
                         const auto   at = [](std::size_t) { return cattools::touche_spec{}; };
                         const double d  = largest_distance(
-                            touche_output<cattools::touche<double, 1, true>>(rate, in, 2, at), reference);
+                            touche_output<cattools::touche<double, 1, true>>(rate, x, 1, at, position), reference);
                         const double f = largest_distance(
-                            touche_output<cattools::touche<float, 1, true>>(rate, in, 2, at), reference);
+                            touche_output<cattools::touche<float, 1, true>>(rate, x, 1, at, position), reference);
                         t.add(rate, variant, d, f);
                     }
                 }
@@ -237,6 +245,10 @@ namespace cattools_compare {
         constexpr std::size_t k_voice_frames = 9600;
 
         /// The voicing `variant` with its change `change` of four.
+        /// The bound on the voice's `double` distance, its ribbon a control in octaves.
+        constexpr double k_ribbon_bound = 1e-9;
+
+
         cattools::ondes_spec voice_at(int variant, std::size_t change) {
             cattools::ondes_spec s{};
             switch (variant) {
@@ -287,7 +299,9 @@ namespace cattools_compare {
         }
 
         int compare_voice() {
-            tally            t{"ondes"};
+            // The ribbon is a control in octaves about Nyquist: the host's MIDI note to octaves and
+            // the voice's way back to semitones are roundings TapTools' semitones do not make.
+            tally            t{"ondes", k_ribbon_bound};
             constexpr double pi = 3.14159265358979323846;
             for (const double rate : {44100.0, 48000.0, 96000.0}) {
                 std::vector<double> ribbon(k_voice_frames);
@@ -297,12 +311,13 @@ namespace cattools_compare {
                     ribbon[n]      = 12.0 + 28.0 * u + 0.3 * std::sin(2.0 * pi * 5.5 * static_cast<double>(n) / rate);
                     key[n]         = 0.5 + 0.5 * std::sin(2.0 * pi * 2.0 * static_cast<double>(n) / rate);
                 }
-                for (int variant = 0; variant < 9; ++variant) {
+                for (int variant = 0; variant < 10; ++variant) {
                     const bool signal = variant == 8;
+                    const bool held   = variant == 9; // the ribbon the attribute's, 24 semitones
                     auto       kernel = std::make_unique<tap::tools::ondes::voice>();
                     voice_set(*kernel, voice_at(variant, 0));
                     kernel->set_oversample(voice_at(variant, 0).oversample);
-                    kernel->set_ribbon(ribbon[0]);
+                    kernel->set_ribbon(held ? 24.0 : ribbon[0]);
                     kernel->prepare(rate);
                     std::vector<double> reference(k_voice_frames);
                     for (std::size_t n = 0; n < k_voice_frames; ++n) {
@@ -314,20 +329,22 @@ namespace cattools_compare {
                             reference[n] = kernel->process(ribbon[n], key[n]);
                         }
                         else {
-                            kernel->set_ribbon(ribbon[n]);
+                            if (!held) {
+                                kernel->set_ribbon(ribbon[n]);
+                            }
                             reference[n] = kernel->process();
                         }
                     }
 
+                    // The host takes the ribbon as a MIDI note, A1 its 33, and the key as it is.
                     const auto run = [&](auto object, auto width) {
                         using sample            = typename std::remove_reference_t<decltype(*object)>::value_type;
                         constexpr std::size_t w = decltype(width)::value;
-                        std::vector<sample>   in(w * k_voice_frames);
+                        std::vector<sample>   note(k_voice_frames);
+                        std::vector<sample>   press(k_voice_frames);
                         for (std::size_t n = 0; n < k_voice_frames; ++n) {
-                            in[w * n] = static_cast<sample>(ribbon[n]);
-                            if (w == 2) {
-                                in[w * n + w - 1] = static_cast<sample>(key[n]);
-                            }
+                            note[n]  = static_cast<sample>(ribbon[n] + 33.0);
+                            press[n] = static_cast<sample>(key[n]);
                         }
                         std::vector<sample> out(k_voice_frames);
                         for (std::size_t b = 0; b * k_block < k_voice_frames; ++b) {
@@ -339,8 +356,18 @@ namespace cattools_compare {
                                     static_cast<void>(object->set(voice_at(variant, b / 40).with_rate_hz(rate)));
                                 }
                             }
-                            object->process(catenae::span<const sample>(in.data() + w * b * k_block, w * k_block),
-                                            catenae::span<sample>(out.data() + b * k_block, k_block));
+                            const catenae::span<sample>       to(out.data() + b * k_block, k_block);
+                            const catenae::span<const sample> at(note.data() + b * k_block, k_block);
+                            if constexpr (w == 2) {
+                                object->process(to, at,
+                                                catenae::span<const sample>(press.data() + b * k_block, k_block));
+                            }
+                            else if (held) {
+                                object->process(to);
+                            }
+                            else {
+                                object->process(to, at);
+                            }
                         }
                         return std::vector<double>(out.begin(), out.end());
                     };

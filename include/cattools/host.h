@@ -1,5 +1,5 @@
 /// @file host.h
-/// @brief `cattools::host<Stage>`: what a host holds for a stage written here that has a spec.
+/// @brief `cattools::host<Stage>`: what a host holds for a stage or a generator written here that has a spec.
 ///
 /// The object a Max wrapper holds around one of CatTools' own stages: the stage's spec (the
 /// object's attributes, in the host's units, and the rate, `rate_hz`) given first to `prepare()` and
@@ -9,10 +9,18 @@
 /// Before the next frame the audio thread clears, where one was asked for, then applies the design, which the stage
 /// ramps to or jumps to as its header says.
 ///
+/// A stage that takes catenae's controls is given them after its buffers, a value a frame for each
+/// in the host's units, which the host turns into the stage's a chunk at a time: a frequency in Hz
+/// to a fraction of Nyquist, octaves as a MIDI note to octaves about Nyquist, a level or a phase as
+/// it is; with none, the stage runs held. A generator (`catenae::is_generator`) has no input, and
+/// `process()` takes its output and its controls alone. The rate the conversions use crosses with
+/// the design, so the audio thread reads nothing the control thread writes.
+///
 /// | Contract |                                                                                   |
 /// |----------|-----------------------------------------------------------------------------------|
 /// | Threads  | `prepare()` with the audio stopped; `set()` and `clear()` on one control thread;    |
 /// |          | `process()` on one audio thread                                                     |
+/// | Controls | Hz for a frequency, a MIDI note for octaves, otherwise the stage's own unit          |
 /// | Refused  | what the stage's designer refuses, and nothing is posted                            |
 //
 // Copyright 2026 Timothy Place
@@ -21,27 +29,34 @@
 #define CATTOOLS_HOST_H
 
 #include <algorithm>
+#include <array>
+#include <cmath>
 #include <cstddef>
 #include <cstdint>
 #include <optional>
+#include <tuple>
 #include <type_traits>
+#include <utility>
 
 #include "catenae/expected.h"
+#include "catenae/generator_traits.h"
 #include "catenae/mailbox.h"
 #include "catenae/span.h"
 #include "catenae/stage_traits.h"
 #include "catenae/table_view.h"
+#include "catenae/unit.h"
 #include "cattools/namespace.h"
 #include "cattools/support/numbers.h"
 
 CATTOOLS_BEGIN_NAMESPACE
 
 
-/// What crosses from the control thread: a design and the count of clears.
+/// What crosses from the control thread: a design, the count of clears and the rate.
 template <typename Design>
 struct host_setting {
     Design        design;  ///< the stage's numbers
     std::uint32_t cleared; ///< clears asked for
+    double        rate_hz; ///< the rate, frames per second
 };
 
 
@@ -73,12 +88,71 @@ namespace detail {
         Design design; ///< what the stage views
     };
 
+
+    /// A stage's control ports, or a generator's, as a list; none where it takes none.
+    template <typename Stage, bool Generator = catenae::is_generator<Stage>::value, typename = void>
+    struct host_controls {
+        using type = catenae::control_list<>;
+    };
+
+    template <typename Stage>
+    struct host_controls<Stage, false, std::void_t<typename Stage::controls>> {
+        using type = typename Stage::controls;
+    };
+
+    template <typename Stage>
+    struct host_controls<Stage, true, void> {
+        using type = typename catenae::generator_traits<Stage>::controls;
+    };
+
+
+    /// The units of a list's ports, and whether the host converts any.
+    template <typename List>
+    struct control_units;
+
+    template <typename... Ports>
+    struct control_units<catenae::control_list<Ports...>> {
+        static constexpr std::size_t k_size = sizeof...(Ports); ///< how many
+        using units                         = std::tuple<typename Ports::unit_type...>;
+
+        /// Whether a host's value is converted on its way to the stage: a frequency's or octaves'.
+        static constexpr bool k_converts = ((std::is_same<typename Ports::unit_type, catenae::unit::frequency>::value
+                                             || std::is_same<typename Ports::unit_type, catenae::unit::octaves>::value)
+                                            || ... || false);
+    };
+
+
+    /// The frames each call to a stage is given at most where a host converts its controls.
+    inline constexpr std::size_t k_control_chunk = 64;
+
+
+    /// A host's control value in the stage's `Unit`: Hz to a fraction of Nyquist, a MIDI note to
+    /// octaves about Nyquist, any other unit as it is.
+    template <typename Unit, typename V>
+    V control_from_host(V value, V to_frequency, V octave_offset) noexcept {
+        (void)to_frequency;
+        (void)octave_offset;
+        if constexpr (std::is_same<Unit, catenae::unit::frequency>::value) {
+            return value * to_frequency;
+        }
+        else if constexpr (std::is_same<Unit, catenae::unit::octaves>::value) {
+            return (value - V(69)) / V(12) + octave_offset;
+        }
+        else {
+            return value;
+        }
+    }
+
 } // namespace detail
 
 
-/// One of CatTools' stages as a host holds it.
+/// One of CatTools' stages or generators as a host holds it.
 template <typename Stage>
 class host {
+    static constexpr bool k_generator = catenae::is_generator<Stage>::value;
+    using control_list_type           = typename detail::host_controls<Stage>::type;
+    using units                       = detail::control_units<control_list_type>;
+
   public:
     using stage_type  = Stage;                       ///< what runs
     using spec_type   = typename Stage::spec_type;   ///< what the host sets
@@ -86,11 +160,22 @@ class host {
     using value_type  = typename Stage::sample_type; ///< a sample
     using status      = catenae::status;             ///< why a spec was refused
 
-    static constexpr std::size_t channels     = Stage::input_port::channels;  ///< interleaved, in
+    /// Interleaved samples a frame in: none for a generator.
+    static constexpr std::size_t channels = [] {
+        if constexpr (k_generator) {
+            return std::size_t{0};
+        }
+        else {
+            return Stage::input_port::channels;
+        }
+    }();
     static constexpr std::size_t out_channels = Stage::output_port::channels; ///< interleaved, out
 
-    /// Whether the stage takes a control, a value a frame in its own sample type.
-    static constexpr bool takes_control = catenae::stage_traits<Stage>::has_controls;
+    /// The controls the stage takes, each a value a frame in the host's units.
+    static constexpr std::size_t control_count = units::k_size;
+
+    /// Whether the stage takes a control.
+    static constexpr bool takes_control = control_count != 0;
 
     /// Not prepared: `process()` writes silence until `prepare()`.
     host() noexcept = default;
@@ -107,7 +192,7 @@ class host {
         if (!design) {
             return catenae::unexpected<status>(design.error());
         }
-        m_engine.emplace(*design);
+        m_engine.emplace(*design, first.rate_hz);
         m_spec    = first;
         m_design  = *design;
         m_cleared = 0;
@@ -156,40 +241,74 @@ class host {
     /// `in` into `out`, `channels` interleaved samples a frame in and `out_channels` out; the
     /// frames written. A stage that takes a control runs it held: at the last frame's value, or at
     /// its rest. Silence before `prepare()`. On the audio thread.
+    template <bool G = k_generator, typename = std::enable_if_t<!G>>
     std::size_t process(catenae::span<const value_type> in, catenae::span<value_type> out) noexcept {
         const std::size_t frames = std::min(in.size() / channels, out.size() / out_channels);
-        if (!m_engine) {
-            std::fill(out.data(), out.data() + frames * out_channels, value_type(0));
+        if (!ready(frames, out)) {
             return frames;
         }
-        m_box.take([this](const host_setting<design_type>& s) { m_engine->apply(s); });
-        return m_engine->run(in.first(frames * channels), out.first(frames * out_channels));
+        return m_engine->run_held(in.first(frames * channels), out.first(frames * out_channels));
     }
 
-    /// The same for a stage that takes one control, a value a frame in `control`: the frames
-    /// written, at most its count. On the audio thread.
-    template <bool C = takes_control, typename = std::enable_if_t<C>>
+    /// The same for a stage that takes controls, a value a frame for each in `control`, in the
+    /// host's units: a frequency in Hz, octaves as a MIDI note (69 the A at 440 Hz), any other
+    /// unit as the stage takes it. The frames written, at most each control's count. On the audio
+    /// thread.
+    template <typename... C, bool G = k_generator,
+              typename = std::enable_if_t<!G && sizeof...(C) == control_count && control_count != 0>>
     std::size_t process(catenae::span<const value_type> in, catenae::span<value_type> out,
-                        catenae::span<const value_type> control) noexcept {
-        const std::size_t frames = std::min(std::min(in.size() / channels, out.size() / out_channels), control.size());
-        if (!m_engine) {
-            std::fill(out.data(), out.data() + frames * out_channels, value_type(0));
+                        const C&... control) noexcept {
+        return controlled(in, out, catenae::span<const value_type>(control)...);
+    }
+
+    /// A generator's next frames into `out`, `out_channels` interleaved samples a frame, its
+    /// controls held: the last frame's values, or their rest. Silence before `prepare()`. On the
+    /// audio thread.
+    template <bool G = k_generator, typename = std::enable_if_t<G>>
+    std::size_t process(catenae::span<value_type> out) noexcept {
+        const std::size_t frames = out.size() / out_channels;
+        if (!ready(frames, out)) {
             return frames;
         }
-        m_box.take([this](const host_setting<design_type>& s) { m_engine->apply(s); });
-        return m_engine->run(in.first(frames * channels), out.first(frames * out_channels), control.first(frames));
+        return m_engine->run_held({}, out.first(frames * out_channels));
+    }
+
+    /// The same with each control a value a frame, in the host's units as above.
+    template <typename... C, bool G = k_generator,
+              typename = std::enable_if_t<G && sizeof...(C) == control_count && control_count != 0>>
+    std::size_t process(catenae::span<value_type> out, const C&... control) noexcept {
+        return controlled({}, out, catenae::span<const value_type>(control)...);
     }
 
   private:
+    // The frames every buffer holds, run with the controls.
+    template <typename... V>
+    std::size_t controlled(catenae::span<const value_type> in, catenae::span<value_type> out, V... control) noexcept {
+        std::size_t frames = out.size() / out_channels;
+        if constexpr (!k_generator) {
+            frames = std::min(frames, in.size() / channels);
+        }
+        ((frames = std::min(frames, control.size())), ...);
+        if (!ready(frames, out)) {
+            return frames;
+        }
+        return m_engine->run(k_generator ? in : in.first(frames * channels), out.first(frames * out_channels),
+                             control.first(frames)...);
+    }
+
     /// The audio thread's side: the stage, its memory and the clears it has seen.
     struct engine {
-        explicit engine(const design_type& design) noexcept
+        engine(const design_type& design, double rate_hz) noexcept
         : kept(design)
         , stage(kept.keep(design)) {
             stage.reset(st);
+            at_rate(rate_hz);
         }
 
         void apply(const host_setting<design_type>& s) noexcept {
+            if (detail::differs(s.rate_hz, rate)) {
+                at_rate(s.rate_hz);
+            }
             if (s.cleared != cleared) {
                 cleared = s.cleared;
                 stage.set_design(kept.keep(s.design));
@@ -199,9 +318,26 @@ class host {
             stage.set_design(kept.keep(s.design));
         }
 
-        std::size_t run(catenae::span<const value_type> in, catenae::span<value_type> out) noexcept {
+        // The conversions' numbers at `rate_hz`, between calls.
+        void at_rate(double rate_hz) noexcept {
+            rate          = rate_hz;
+            to_frequency  = static_cast<value_type>(2.0 / rate_hz);
+            octave_offset = static_cast<value_type>(std::log2(880.0 / rate_hz));
+        }
+
+        std::size_t run_held(catenae::span<const value_type> in, catenae::span<value_type> out) noexcept {
             catenae::no_workspace none{};
-            if constexpr (takes_control) {
+            if constexpr (k_generator) {
+                (void)in;
+                if constexpr (takes_control) {
+                    stage.generate_held(st, out);
+                }
+                else {
+                    stage.generate(st, out);
+                }
+                return out.size() / out_channels;
+            }
+            else if constexpr (takes_control) {
                 return stage.run_held(st, none, in, out);
             }
             else {
@@ -209,20 +345,79 @@ class host {
             }
         }
 
+        template <typename... C>
         std::size_t run(catenae::span<const value_type> in, catenae::span<value_type> out,
-                        catenae::span<const value_type> control) noexcept {
-            catenae::no_workspace none{};
-            return stage.run(st, none, in, out, control);
+                        catenae::span<const C>... control) noexcept {
+            if constexpr (units::k_converts) {
+                return converted(in, out, std::make_index_sequence<control_count>{}, control...);
+            }
+            else {
+                return direct(in, out, control...);
+            }
+        }
+
+        template <typename... C>
+        std::size_t direct(catenae::span<const value_type> in, catenae::span<value_type> out,
+                           catenae::span<const C>... control) noexcept {
+            if constexpr (k_generator) {
+                (void)in;
+                stage.generate(st, out, control...);
+                return out.size() / out_channels;
+            }
+            else {
+                catenae::no_workspace none{};
+                return stage.run(st, none, in, out, control...);
+            }
+        }
+
+        // The controls converted from the host's units a chunk at a time.
+        template <std::size_t... I, typename... C>
+        std::size_t converted(catenae::span<const value_type> in, catenae::span<value_type> out,
+                              std::index_sequence<I...>, catenae::span<const C>... control) noexcept {
+            constexpr std::size_t                                    chunk  = detail::k_control_chunk;
+            const std::size_t                                        frames = out.size() / out_channels;
+            std::array<std::array<value_type, chunk>, control_count> c{};
+            std::size_t                                              done = 0;
+            while (done < frames) {
+                const std::size_t n = std::min(chunk, frames - done);
+                (convert<std::tuple_element_t<I, typename units::units>>(control.subspan(done, n), c[I]), ...);
+                direct(k_generator ? in : in.subspan(done * channels, n * channels),
+                       out.subspan(done * out_channels, n * out_channels),
+                       catenae::span<const value_type>(c[I].data(), n)...);
+                done += n;
+            }
+            return done;
+        }
+
+        template <typename Unit, typename C>
+        void convert(catenae::span<const C> from, std::array<value_type, detail::k_control_chunk>& to) noexcept {
+            for (std::size_t i = 0; i < from.size(); ++i) {
+                to[i] = detail::control_from_host<Unit>(static_cast<value_type>(from[i]), to_frequency, octave_offset);
+            }
         }
 
         detail::kept_design<design_type, catenae::holds_view<Stage>::value> kept;
         Stage                                                               stage;
         typename Stage::state                                               st{};
         std::uint32_t                                                       cleared = 0;
+        double                                                              rate    = 0.0;
+        value_type                                                          to_frequency{};
+        value_type                                                          octave_offset{};
     };
 
+    // Whether the engine runs: silence for `frames` frames before `prepare()`, and the newest
+    // setting applied.
+    bool ready(std::size_t frames, catenae::span<value_type> out) noexcept {
+        if (!m_engine) {
+            std::fill(out.data(), out.data() + frames * out_channels, value_type(0));
+            return false;
+        }
+        m_box.take([this](const host_setting<design_type>& s) { m_engine->apply(s); });
+        return true;
+    }
+
     void post() noexcept {
-        m_box.post(host_setting<design_type>{m_design, m_cleared});
+        m_box.post(host_setting<design_type>{m_design, m_cleared, m_spec.rate_hz});
     }
 
     std::optional<engine>                       m_engine;
