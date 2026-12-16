@@ -10,7 +10,7 @@
 /// biquad (Bristow-Johnson's cookbook), the six-oscillator bank of the metallic voices, and the
 /// swing-type VCA's symmetric saturator. TapTools' blocks hold their coefficients and their
 /// memory together; here each block's numbers (a design's, made between calls) are a trivially
-/// copyable struct whose `make()` computes them in the voice's own type, and its memory is a
+/// copyable struct whose `build()` computes them in the voice's own type, and its memory is a
 /// plain struct the voice's state holds. In `double` every expression is TapTools' own, in its
 /// order, so a `double` voice is TapTools' output to the last bits of a few roundings; in `float`
 /// the same expressions run in `float`.
@@ -66,7 +66,7 @@ namespace tr808 {
         S d1 = S(0); ///< the state's feedback
 
         /// The section of the analog prototype `b1 s + b0` over `a1 s + a0` at `rate`.
-        static first_order make(S b1, S b0, S a1, S a0, S rate) noexcept {
+        static first_order build(S b1, S b0, S a1, S a0, S rate) noexcept {
             const S     c   = S(2) * rate;
             const S     a0d = a1 * c + a0;
             first_order f{};
@@ -79,13 +79,13 @@ namespace tr808 {
         /// The one-pole high-pass s tau / (s tau + 1) at `hz`.
         static first_order highpass(S hz, S rate) noexcept {
             const S tau = S(1) / (S(2) * S(detail::k_pi) * hz);
-            return make(tau, S(0), tau, S(1), rate);
+            return build(tau, S(0), tau, S(1), rate);
         }
 
         /// The one-pole low-pass 1 / (s tau + 1) at `hz`.
         static first_order lowpass(S hz, S rate) noexcept {
             const S tau = S(1) / (S(2) * S(detail::k_pi) * hz);
-            return make(S(0), S(1), tau, S(1), rate);
+            return build(S(0), S(1), tau, S(1), rate);
         }
 
         /// One sample through the section whose memory is `z`.
@@ -122,8 +122,8 @@ namespace tr808 {
 
         /// The resonator of these parts at `rate`, its arms scaled by `cap_scale` (held to 1/16
         /// to 16: the "tuning" bend, fc by its reciprocal). A zero injection resistor is none.
-        static bridged_t make(S c_arm_in, S c_arm_out, S r_bridge, S r_inject_a, S r_inject_b, S r_leg, S rate,
-                              S cap_scale = S(1)) noexcept {
+        static bridged_t build(S c_arm_in, S c_arm_out, S r_bridge, S r_inject_a, S r_inject_b, S r_leg, S rate,
+                               S cap_scale = S(1)) noexcept {
             const S   scale = std::clamp(cap_scale, S(0.0625), S(16));
             const S   t     = S(1) / rate;
             bridged_t b{};
@@ -188,7 +188,7 @@ namespace tr808 {
 
         /// TapTools' voicing: -40 dB is 4.6 amplitude time constants, Q = pi fc tau, and
         /// Q = sqrt(R_bridge / R_leg) / 2.
-        static voicing make(S fc, S decay_s, S r_bridge) noexcept {
+        static voicing build(S fc, S decay_s, S r_bridge) noexcept {
             const S tau = decay_s / S(4.6);
             const S q   = S(detail::k_pi) * fc * tau;
             voicing v{};
@@ -216,7 +216,7 @@ namespace tr808 {
 
         /// The envelope rising with time constant `attack_s` and falling with `decay_s` (each
         /// held to a microsecond) at `rate`.
-        static decay_env make(S attack_s, S decay_s, S rate) noexcept {
+        static decay_env build(S attack_s, S decay_s, S rate) noexcept {
             decay_env e{};
             e.attack_a = S(1) - std::exp(S(-1) / (std::max(attack_s, S(1e-6)) * rate));
             e.decay_a  = std::exp(S(-1) / (std::max(decay_s, S(1e-6)) * rate));
@@ -281,7 +281,7 @@ namespace tr808 {
         S a2 = S(0); ///< the second
 
         /// The band-pass at `fc_hz` of quality `q` at `rate`.
-        static bandpass make(S rate, S fc_hz, S q) noexcept {
+        static bandpass build(S rate, S fc_hz, S q) noexcept {
             const S  w  = S(2) * S(detail::k_pi) * fc_hz / rate;
             const S  al = std::sin(w) / (S(2) * q);
             const S  a0 = S(1) + al;
@@ -322,7 +322,7 @@ namespace tr808 {
 
         /// The bank at `rate`, every oscillator scaled by `tuning` (held to 1/4 to 4) and each
         /// moved by its own fixed draw from `seed` of up to 20 % times `tolerance` (0 to 1).
-        static metal_bank make(S tuning, S tolerance, std::uint64_t seed, S rate) noexcept {
+        static metal_bank build(S tuning, S tolerance, std::uint64_t seed, S rate) noexcept {
             constexpr S k_hz[bank_oscs] = {S(205.3), S(369.6), S(304.4), S(522.7), S(800.0), S(540.0)};
             const S     t               = std::clamp(tuning, S(0.25), S(4));
             const S     spread          = std::clamp(tolerance, S(0), S(1));

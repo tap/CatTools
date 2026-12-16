@@ -108,7 +108,7 @@ struct touche_curve {
     }
 
     /// The curve for `mode`, made at its first call (outside the audio path: a design's
-    /// `make()` makes it) and held for the program's life.
+    /// `from_spec()` makes it) and held for the program's life.
     static const touche_curve& of(touche_mode mode) noexcept;
 };
 
@@ -143,7 +143,7 @@ struct touche_design {
 
     /// The design of `spec` at `rate`, or `invalid_argument` where a number is not finite and
     /// `out_of_range` where the rate is not above 0. The position is held to 0 to 1.
-    static catenae::expected<touche_design, catenae::status> make(const touche_spec& spec, double rate) noexcept;
+    static catenae::expected<touche_design, catenae::status> from_spec(const touche_spec& spec, double rate) noexcept;
 };
 
 
@@ -174,8 +174,8 @@ class touche_stage : public catenae::one_to_one {
     : m_design(design) {}
 
     /// The key of `spec` at `rate`, or the designer's status. Outside the audio path.
-    static catenae::expected<touche_stage, catenae::status> make(const touche_spec& spec, double rate) noexcept {
-        const auto design = design_type::make(spec, rate);
+    static catenae::expected<touche_stage, catenae::status> from_spec(const touche_spec& spec, double rate) noexcept {
+        const auto design = design_type::from_spec(spec, rate);
         if (!design) {
             return catenae::unexpected<catenae::status>(design.error());
         }
@@ -358,8 +358,8 @@ const touche_curve<S>& touche_curve<S>::of(touche_mode mode) noexcept {
 
 
 template <typename S>
-catenae::expected<touche_design<S>, catenae::status> touche_design<S>::make(const touche_spec& spec,
-                                                                            double             rate) noexcept {
+catenae::expected<touche_design<S>, catenae::status> touche_design<S>::from_spec(const touche_spec& spec,
+                                                                                 double             rate) noexcept {
     if (!(std::isfinite(spec.position) && std::isfinite(spec.smooth) && std::isfinite(rate))) {
         return catenae::unexpected<catenae::status>(catenae::status::invalid_argument);
     }

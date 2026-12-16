@@ -101,7 +101,7 @@ struct fuzz_design {
     /// The design of `spec` at `rate`, or `invalid_argument` where a number is not finite,
     /// `out_of_range` where the rate is not above 0, or the cookbook's status. Values are held
     /// to their ranges.
-    static catenae::expected<fuzz_design, catenae::status> make(const fuzz_spec& spec, double rate) noexcept;
+    static catenae::expected<fuzz_design, catenae::status> from_spec(const fuzz_spec& spec, double rate) noexcept;
 };
 
 
@@ -146,8 +146,8 @@ class fuzz_stage : public catenae::one_to_one {
     : m_design(design) {}
 
     /// The fuzz of `spec` at `rate`, or the designer's status. Outside the audio path.
-    static catenae::expected<fuzz_stage, catenae::status> make(const fuzz_spec& spec, double rate) noexcept {
-        const auto design = design_type::make(spec, rate);
+    static catenae::expected<fuzz_stage, catenae::status> from_spec(const fuzz_spec& spec, double rate) noexcept {
+        const auto design = design_type::from_spec(spec, rate);
         if (!design) {
             return catenae::unexpected<catenae::status>(design.error());
         }
@@ -233,11 +233,11 @@ class fuzz_stage : public catenae::one_to_one {
             }
         }
         catenae::no_workspace  none{};
-        const catenae::span<S> block = out.first(frames * Ch);
-        static_cast<void>(section(m_design.low).run(st.low, none, catenae::span<const S>(block), block));
-        static_cast<void>(section(m_design.mid).run(st.mid, none, catenae::span<const S>(block), block));
-        static_cast<void>(section(m_design.high).run(st.high, none, catenae::span<const S>(block), block));
-        // The level rides the same ramp as the numbers, ticked again over the block.
+        const catenae::span<S> buffer = out.first(frames * Ch);
+        static_cast<void>(section(m_design.low).run(st.low, none, catenae::span<const S>(buffer), buffer));
+        static_cast<void>(section(m_design.mid).run(st.mid, none, catenae::span<const S>(buffer), buffer));
+        static_cast<void>(section(m_design.high).run(st.high, none, catenae::span<const S>(buffer), buffer));
+        // The level rides the same ramp as the numbers, ticked again over the buffer.
         coefficient_ramp<S, 1> level = st.level;
         level.follow({m_design.numbers[design_type::level]}, m_design.ramp_frames);
         for (std::size_t n = 0; n < frames; ++n) {
@@ -300,7 +300,8 @@ class fuzz_stage : public catenae::one_to_one {
 
 
 template <typename S>
-catenae::expected<fuzz_design<S>, catenae::status> fuzz_design<S>::make(const fuzz_spec& spec, double rate) noexcept {
+catenae::expected<fuzz_design<S>, catenae::status> fuzz_design<S>::from_spec(const fuzz_spec& spec,
+                                                                             double           rate) noexcept {
     if (!(std::isfinite(spec.gain) && std::isfinite(spec.edge) && std::isfinite(spec.asymmetry)
           && std::isfinite(spec.bass) && std::isfinite(spec.treble) && std::isfinite(spec.contrast)
           && std::isfinite(spec.level) && std::isfinite(spec.smooth) && std::isfinite(rate))) {
@@ -315,7 +316,7 @@ catenae::expected<fuzz_design<S>, catenae::status> fuzz_design<S>::make(const fu
     const double     asym = std::clamp(spec.asymmetry, 0.0, 1.0);
 
     fuzz_design d{};
-    d.oversampler    = cascade_oversampling<S>::make(spec.oversample);
+    d.oversampler    = cascade_oversampling<S>::build(spec.oversample);
     d.ramp_frames    = ramp_frames_of(std::max(0.0, spec.smooth), rate);
     const double osr = rate * static_cast<double>(d.oversampler.factor());
     const auto   a   = [osr](double hz) { return static_cast<S>(1.0 - std::exp(-2.0 * pi_s * hz / osr)); };

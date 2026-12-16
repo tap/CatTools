@@ -57,7 +57,7 @@ struct nr_design {
 
     /// The design of `spec`, its numbers held to tap.nr~'s ranges; `invalid_argument` where one
     /// is not finite. The rate is not read.
-    static catenae::expected<nr_design, catenae::status> make(const nr_spec& spec, double) noexcept {
+    static catenae::expected<nr_design, catenae::status> from_spec(const nr_spec& spec, double) noexcept {
         if (!(std::isfinite(spec.threshold) && std::isfinite(spec.slope))) {
             return catenae::unexpected<catenae::status>(catenae::status::invalid_argument);
         }

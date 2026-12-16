@@ -2,8 +2,8 @@
 /// @brief The svf against TapTools' own kernel, sample for sample.
 ///
 /// Each scenario runs one object and the kernel it replaces over the same input, 7,680 frames of
-/// noise in blocks of 64, with three changes of parameters on the way, at 44.1, 48 and 96 kHz. A
-/// change is set before a block in both, at once (smoothing 0): TapTools' ramps and catenae's do
+/// noise in buffers of 64, with three changes of parameters on the way, at 44.1, 48 and 96 kHz. A
+/// change is set before a buffer in both, at once (smoothing 0): TapTools' ramps and catenae's do
 /// not follow one law, so a ramp is compared by the battery, not here. It prints, for each
 /// scenario, the largest distance of the `double` object and of the `float` one from TapTools'
 /// `double` kernel, and fails a scenario whose `double` distance passes the bound below.

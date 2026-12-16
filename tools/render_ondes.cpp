@@ -76,7 +76,7 @@ namespace {
 
     template <typename Stage>
     std::vector<float> through(const typename Stage::spec_type& spec, const std::vector<float>& x) {
-        const auto            stage = *Stage::make(spec, k_rate);
+        const auto            stage = *Stage::from_spec(spec, k_rate);
         auto                  st    = std::make_unique<typename Stage::state>();
         catenae::no_workspace none{};
         stage.reset(*st);
@@ -113,7 +113,7 @@ int main(int argc, char** argv) {
     const std::vector<float> played = performance(frames);
 
     using voice              = cattools::ondes_stage<float, true>;
-    const auto            v  = *voice::make({}, k_rate);
+    const auto            v  = *voice::from_spec({}, k_rate);
     auto                  st = std::make_unique<voice::state>();
     catenae::no_workspace none{};
     v.reset(*st);

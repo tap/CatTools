@@ -148,7 +148,7 @@ struct autowah_design {
 
     /// The design of `spec` at `rate`, or `invalid_argument` where a number is not finite,
     /// `out_of_range` where the rate is not above 0. Values are held to their ranges.
-    static catenae::expected<autowah_design, catenae::status> make(const autowah_spec& spec, double rate) noexcept;
+    static catenae::expected<autowah_design, catenae::status> from_spec(const autowah_spec& spec, double rate) noexcept;
 };
 
 
@@ -195,8 +195,8 @@ class autowah_stage : public catenae::one_to_one {
     : m_design(design) {}
 
     /// The envelope filter of `spec` at `rate`, or the designer's status. Outside the audio path.
-    static catenae::expected<autowah_stage, catenae::status> make(const autowah_spec& spec, double rate) noexcept {
-        const auto design = design_type::make(spec, rate);
+    static catenae::expected<autowah_stage, catenae::status> from_spec(const autowah_spec& spec, double rate) noexcept {
+        const auto design = design_type::from_spec(spec, rate);
         if (!design) {
             return catenae::unexpected<catenae::status>(design.error());
         }
@@ -368,8 +368,8 @@ namespace detail {
 
 
 template <typename S>
-catenae::expected<autowah_design<S>, catenae::status> autowah_design<S>::make(const autowah_spec& spec,
-                                                                              double              rate) noexcept {
+catenae::expected<autowah_design<S>, catenae::status> autowah_design<S>::from_spec(const autowah_spec& spec,
+                                                                                   double              rate) noexcept {
     if (!(std::isfinite(spec.sensitivity) && std::isfinite(spec.attack) && std::isfinite(spec.decay)
           && std::isfinite(spec.bias) && std::isfinite(spec.range) && std::isfinite(spec.resonance)
           && std::isfinite(spec.drive) && std::isfinite(spec.gain) && std::isfinite(spec.mix)
@@ -393,7 +393,7 @@ catenae::expected<autowah_design<S>, catenae::status> autowah_design<S>::make(co
 
     autowah_design d{};
     d.driven      = driven;
-    d.oversampler = oversampling<S>::make(driven ? 2 : 1);
+    d.oversampler = oversampling<S>::build(driven ? 2 : 1);
     d.response    = spec.response;
     d.rectifier   = spec.rectifier;
     d.ramp_frames = ramp_frames_of(std::max(0.0, spec.smooth), rate);

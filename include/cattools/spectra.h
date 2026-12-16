@@ -51,7 +51,7 @@ struct spectra_design {
 
     /// The design of `spec`, held to tap.spectra~'s range; `invalid_argument` where it is not
     /// finite. The rate is not read.
-    static catenae::expected<spectra_design, catenae::status> make(const spectra_spec& spec, double) noexcept {
+    static catenae::expected<spectra_design, catenae::status> from_spec(const spectra_spec& spec, double) noexcept {
         if (!std::isfinite(spec.remap)) {
             return catenae::unexpected<catenae::status>(catenae::status::invalid_argument);
         }

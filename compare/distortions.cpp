@@ -2,9 +2,9 @@
 /// @brief The overdrive, the fuzz and the svf's driven circuit against TapTools' own kernels.
 ///
 /// Each scenario runs one object and the kernel it replaces over the same input, 7,680 frames of
-/// noise in blocks of 64, with three changes of parameters on the way, at 44.1, 48 and 96 kHz and
+/// noise in buffers of 64, with three changes of parameters on the way, at 44.1, 48 and 96 kHz and
 /// each factor (and for the overdrive each body, for the fuzz each edge, for the svf each mode and
-/// order). A change is set before a block in both, at once (smoothing 0): TapTools ramps its
+/// order). A change is set before a buffer in both, at once (smoothing 0): TapTools ramps its
 /// parameters and CatTools the numbers made of them, so a ramp is compared by the battery, not
 /// here. It prints, for each kind, the largest distance of the `double` object and of the `float`
 /// one from TapTools' `double` kernel, and fails a scenario whose `double` distance passes the

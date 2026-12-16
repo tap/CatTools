@@ -77,7 +77,7 @@ namespace tr808 {
 
         /// The design of `spec` at `rate`, or `invalid_argument` where a number is not finite,
         /// `out_of_range` where the rate is not above 0. Values are held to their ranges.
-        static catenae::expected<tom_design, catenae::status> make(const tom_spec& spec, double rate) noexcept;
+        static catenae::expected<tom_design, catenae::status> from_spec(const tom_spec& spec, double rate) noexcept;
     };
 
 
@@ -107,8 +107,8 @@ namespace tr808 {
         : m_design(design) {}
 
         /// The drum of `spec` at `rate`, or the designer's status. Outside the audio path.
-        static catenae::expected<tom, catenae::status> make(const tom_spec& spec, double rate) noexcept {
-            const auto design = design_type::make(spec, rate);
+        static catenae::expected<tom, catenae::status> from_spec(const tom_spec& spec, double rate) noexcept {
+            const auto design = design_type::from_spec(spec, rate);
             if (!design) {
                 return catenae::unexpected<catenae::status>(design.error());
             }
@@ -172,7 +172,8 @@ namespace tr808 {
 
 
     template <typename S>
-    catenae::expected<tom_design<S>, catenae::status> tom_design<S>::make(const tom_spec& spec, double rate) noexcept {
+    catenae::expected<tom_design<S>, catenae::status> tom_design<S>::from_spec(const tom_spec& spec,
+                                                                               double          rate) noexcept {
         if (!all_finite(spec.tuning, spec.level, spec.drive, rate)) {
             return catenae::unexpected<catenae::status>(catenae::status::invalid_argument);
         }
@@ -191,13 +192,13 @@ namespace tr808 {
         const S     fs            = static_cast<S>(rate);
         const S     tuning        = std::clamp(static_cast<S>(spec.tuning), S(0), S(1));
         const S     fc            = k_hz[m][z][0] * std::pow(k_hz[m][z][1] / k_hz[m][z][0], tuning);
-        const auto  v             = voicing<S>::make(fc, k_decay[m][z], r_bridge);
+        const auto  v             = voicing<S>::build(fc, k_decay[m][z], r_bridge);
         const S     tau           = k_decay[m][z] / S(4.6);
 
         tom_design d{};
-        d.bt                    = bridged_t<S>::make(v.c_arm, v.c_arm, r_bridge, S(0), S(0), v.r_leg, fs);
+        d.bt                    = bridged_t<S>::build(v.c_arm, v.c_arm, r_bridge, S(0), S(0), v.r_leg, fs);
         d.noise_lp              = first_order<S>::lowpass(S(1800.0), fs);
-        d.envelope              = decay_env<S>::make(S(0.3e-3), tau * S(1.4), fs);
+        d.envelope              = decay_env<S>::build(S(0.3e-3), tau * S(1.4), fs);
         d.level                 = std::clamp(static_cast<S>(spec.level), S(0), S(1));
         d.mix                   = k_mix[m][z];
         d.drive                 = std::max(S(0), static_cast<S>(spec.drive));

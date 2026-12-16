@@ -71,7 +71,7 @@ namespace tr808 {
 
         /// The design of `spec` at `rate`, or `invalid_argument` where a number is not finite,
         /// `out_of_range` where the rate is not above 0. Values are held to their ranges.
-        static catenae::expected<snare_design, catenae::status> make(const snare_spec& spec, double rate) noexcept;
+        static catenae::expected<snare_design, catenae::status> from_spec(const snare_spec& spec, double rate) noexcept;
     };
 
 
@@ -102,8 +102,8 @@ namespace tr808 {
         : m_design(design) {}
 
         /// The drum of `spec` at `rate`, or the designer's status. Outside the audio path.
-        static catenae::expected<snare, catenae::status> make(const snare_spec& spec, double rate) noexcept {
-            const auto design = design_type::make(spec, rate);
+        static catenae::expected<snare, catenae::status> from_spec(const snare_spec& spec, double rate) noexcept {
+            const auto design = design_type::from_spec(spec, rate);
             if (!design) {
                 return catenae::unexpected<catenae::status>(design.error());
             }
@@ -160,8 +160,8 @@ namespace tr808 {
 
 
     template <typename S>
-    catenae::expected<snare_design<S>, catenae::status> snare_design<S>::make(const snare_spec& spec,
-                                                                              double            rate) noexcept {
+    catenae::expected<snare_design<S>, catenae::status> snare_design<S>::from_spec(const snare_spec& spec,
+                                                                                   double            rate) noexcept {
         if (!all_finite(spec.tone, spec.snappy, spec.level, spec.tuning, spec.drive, rate)) {
             return catenae::unexpected<catenae::status>(catenae::status::invalid_argument);
         }
@@ -175,12 +175,12 @@ namespace tr808 {
         const S scale  = S(1) / tuning;
 
         snare_design d{};
-        d.fundamental           = bridged_t<S>::make(c58, c59, r197, S(0), S(0), r196, fs, scale);
-        d.harmonic              = bridged_t<S>::make(c60, c61, r198, S(0), S(0), r195, fs, scale);
-        d.shaper                = first_order<S>::make(r189 * r190 * c57, r190, r189 * r190 * c57, r189 + r190, fs);
+        d.fundamental           = bridged_t<S>::build(c58, c59, r197, S(0), S(0), r196, fs, scale);
+        d.harmonic              = bridged_t<S>::build(c60, c61, r198, S(0), S(0), r195, fs, scale);
+        d.shaper                = first_order<S>::build(r189 * r190 * c57, r190, r189 * r190 * c57, r189 + r190, fs);
         d.noise_hp              = first_order<S>::highpass(S(4000.0), fs);
         d.noise_lp              = first_order<S>::lowpass(S(4700.0), fs);
-        d.envelope              = decay_env<S>::make(S(0.2e-3), S(34e-3), fs);
+        d.envelope              = decay_env<S>::build(S(0.2e-3), S(34e-3), fs);
         d.tone                  = std::clamp(static_cast<S>(spec.tone), S(0), S(1));
         d.snappy                = std::pow(std::clamp(static_cast<S>(spec.snappy), S(0), S(1)), S(1.5));
         d.level                 = std::clamp(static_cast<S>(spec.level), S(0), S(1));

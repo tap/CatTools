@@ -95,7 +95,8 @@ struct overdrive_design {
     /// The design of `spec` at `rate`, or `invalid_argument` where a number is not finite,
     /// `out_of_range` where the rate is not above 0, or the cookbook's status. Values are held
     /// to their ranges.
-    static catenae::expected<overdrive_design, catenae::status> make(const overdrive_spec& spec, double rate) noexcept;
+    static catenae::expected<overdrive_design, catenae::status> from_spec(const overdrive_spec& spec,
+                                                                          double                rate) noexcept;
 
     /// The clipper's curve, u / sqrt(1 + u^2): smooth, monotonic, toward +-1.
     static S shape(S u) noexcept {
@@ -142,8 +143,9 @@ class overdrive_stage : public catenae::one_to_one {
     : m_design(design) {}
 
     /// The overdrive of `spec` at `rate`, or the designer's status. Outside the audio path.
-    static catenae::expected<overdrive_stage, catenae::status> make(const overdrive_spec& spec, double rate) noexcept {
-        const auto design = design_type::make(spec, rate);
+    static catenae::expected<overdrive_stage, catenae::status> from_spec(const overdrive_spec& spec,
+                                                                         double                rate) noexcept {
+        const auto design = design_type::from_spec(spec, rate);
         if (!design) {
             return catenae::unexpected<catenae::status>(design.error());
         }
@@ -230,9 +232,9 @@ class overdrive_stage : public catenae::one_to_one {
             }
         }
         catenae::no_workspace  none{};
-        const catenae::span<S> block = out.first(frames * Ch);
-        static_cast<void>(section(m_design.mid).run(st.mid, none, catenae::span<const S>(block), block));
-        static_cast<void>(section(m_design.shelf).run(st.shelf, none, catenae::span<const S>(block), block));
+        const catenae::span<S> buffer = out.first(frames * Ch);
+        static_cast<void>(section(m_design.mid).run(st.mid, none, catenae::span<const S>(buffer), buffer));
+        static_cast<void>(section(m_design.shelf).run(st.shelf, none, catenae::span<const S>(buffer), buffer));
         for (std::size_t n = 0; n < frames; ++n) {
             st.output.tick();
             for (std::size_t c = 0; c < Ch; ++c) {
@@ -285,8 +287,8 @@ class overdrive_stage : public catenae::one_to_one {
 
 
 template <typename S>
-catenae::expected<overdrive_design<S>, catenae::status> overdrive_design<S>::make(const overdrive_spec& spec,
-                                                                                  double                rate) noexcept {
+catenae::expected<overdrive_design<S>, catenae::status> overdrive_design<S>::from_spec(const overdrive_spec& spec,
+                                                                                       double rate) noexcept {
     if (!(std::isfinite(spec.drive) && std::isfinite(spec.body) && std::isfinite(spec.asymmetry)
           && std::isfinite(spec.preamp) && std::isfinite(spec.output) && std::isfinite(spec.smooth)
           && std::isfinite(rate))) {
@@ -301,7 +303,7 @@ catenae::expected<overdrive_design<S>, catenae::status> overdrive_design<S>::mak
     const double     asym  = std::clamp(spec.asymmetry, 0.0, 1.0);
 
     overdrive_design d{};
-    d.oversampler   = oversampling<S>::make(spec.oversample, 8);
+    d.oversampler   = oversampling<S>::build(spec.oversample, 8);
     d.ramp_frames   = ramp_frames_of(std::max(0.0, spec.smooth), rate);
     const double os = static_cast<double>(d.oversampler.factor());
 

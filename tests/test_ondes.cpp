@@ -27,23 +27,23 @@ namespace {
     constexpr double k_rate = 48000.0;
 
 
-    /// `x` through a stage of `spec`, from rest, in blocks of `block` frames.
+    /// `x` through a stage of `spec`, from rest, in buffers of `buffer` frames.
     template <typename Stage>
     std::vector<typename Stage::sample_type> run_in_blocks(const typename Stage::spec_type&                spec,
                                                            const std::vector<typename Stage::sample_type>& x,
-                                                           std::size_t                                     block = 64) {
+                                                           std::size_t buffer = 64) {
         using sample                = typename Stage::sample_type;
         constexpr std::size_t In    = Stage::input_port::channels;
         constexpr std::size_t Out   = Stage::output_port::channels;
-        const auto            stage = Stage::make(spec, k_rate);
+        const auto            stage = Stage::from_spec(spec, k_rate);
         EXPECT_TRUE(stage.has_value());
         auto st = std::make_unique<typename Stage::state>();
         stage->reset(*st);
         catenae::no_workspace none{};
         const std::size_t     frames = x.size() / In;
         std::vector<sample>   y(frames * Out);
-        for (std::size_t at = 0; at < frames; at += block) {
-            const std::size_t n = std::min(block, frames - at);
+        for (std::size_t at = 0; at < frames; at += buffer) {
+            const std::size_t n = std::min(buffer, frames - at);
             stage->run(*st, none, catenae::span<const sample>(x.data() + at * In, n * In),
                        catenae::span<sample>(y.data() + at * Out, n * Out));
         }
@@ -107,9 +107,9 @@ TYPED_TEST(touche_formats, MakeRefusesANumberNotFiniteAndARateNotAboveZero) {
     using stage = cattools::touche_stage<TypeParam, 1>;
     cattools::touche_spec s{};
     s.position = std::numeric_limits<double>::quiet_NaN();
-    EXPECT_EQ(stage::make(s, k_rate).error(), catenae::status::invalid_argument);
-    EXPECT_EQ(stage::make({}, -1.0).error(), catenae::status::out_of_range);
-    EXPECT_TRUE(stage::make({}, k_rate).has_value());
+    EXPECT_EQ(stage::from_spec(s, k_rate).error(), catenae::status::invalid_argument);
+    EXPECT_EQ(stage::from_spec({}, -1.0).error(), catenae::status::out_of_range);
+    EXPECT_TRUE(stage::from_spec({}, k_rate).has_value());
 }
 
 
@@ -154,7 +154,7 @@ TYPED_TEST(touche_formats, AChangeOfPositionRampsOverTheSmoothingAndLandsOnIt) {
     using stage = cattools::touche_stage<TypeParam, 2>;
     cattools::touche_spec a{};
     a.position = 1.0;
-    auto s     = *stage::make(a, k_rate);
+    auto s     = *stage::from_spec(a, k_rate);
     auto st    = std::make_unique<typename stage::state>();
     s.reset(*st);
     catenae::no_workspace  none{};
@@ -165,7 +165,7 @@ TYPED_TEST(touche_formats, AChangeOfPositionRampsOverTheSmoothingAndLandsOnIt) {
 
     cattools::touche_spec b = a;
     b.position              = 0.0;
-    s.set_design(*stage::design_type::make(b, k_rate));
+    s.set_design(*stage::design_type::from_spec(b, k_rate));
     s.run(*st, none, x, y);
     EXPECT_GT(y.back(), TypeParam(0.1)); // 64 of 960 frames down the ramp
     for (int i = 0; i < 15; ++i) {
@@ -255,9 +255,9 @@ TYPED_TEST(triode_formats, MakeRefusesANumberNotFiniteAndARateNotAboveZero) {
     using stage = cattools::triode_stage<TypeParam, 1>;
     cattools::triode_spec s{};
     s.lowpass = std::numeric_limits<double>::infinity();
-    EXPECT_EQ(stage::make(s, k_rate).error(), catenae::status::invalid_argument);
-    EXPECT_EQ(stage::make({}, 0.0).error(), catenae::status::out_of_range);
-    EXPECT_TRUE(stage::make({}, k_rate).has_value());
+    EXPECT_EQ(stage::from_spec(s, k_rate).error(), catenae::status::invalid_argument);
+    EXPECT_EQ(stage::from_spec({}, 0.0).error(), catenae::status::out_of_range);
+    EXPECT_TRUE(stage::from_spec({}, k_rate).has_value());
 }
 
 
@@ -318,7 +318,7 @@ TYPED_TEST(triode_formats, TheDriveRaisesTheHarmonicsAndNotTheLevelOfASmallSigna
 
 TYPED_TEST(triode_formats, AfterItsTailTheStageHasLetGo) {
     using stage            = cattools::triode_stage<TypeParam, 2>;
-    const auto        made = stage::make({}, k_rate);
+    const auto        made = stage::from_spec({}, k_rate);
     const std::size_t tail = made->tail_frames();
     ASSERT_GT(tail, 0u);
     ASSERT_LT(tail, 100000u);
@@ -340,9 +340,9 @@ TYPED_TEST(ondes_formats, MakeRefusesANumberNotFiniteAndARateNotAboveZero) {
     using stage = cattools::ondes_stage<TypeParam>;
     cattools::ondes_spec s{};
     s.depth = std::numeric_limits<double>::quiet_NaN();
-    EXPECT_EQ(stage::make(s, k_rate).error(), catenae::status::invalid_argument);
-    EXPECT_EQ(stage::make({}, 0.0).error(), catenae::status::out_of_range);
-    EXPECT_TRUE(stage::make({}, k_rate).has_value());
+    EXPECT_EQ(stage::from_spec(s, k_rate).error(), catenae::status::invalid_argument);
+    EXPECT_EQ(stage::from_spec({}, 0.0).error(), catenae::status::out_of_range);
+    EXPECT_TRUE(stage::from_spec({}, k_rate).has_value());
 }
 
 
@@ -406,7 +406,7 @@ TYPED_TEST(ondes_formats, AKeySignalIsReadEachFrame) {
 
 TYPED_TEST(ondes_formats, ANewFactorStartsFromRestAndTheVoiceStaysBounded) {
     using stage = cattools::ondes_stage<TypeParam>;
-    auto s      = *stage::make({}, k_rate);
+    auto s      = *stage::from_spec({}, k_rate);
     auto st     = std::make_unique<typename stage::state>();
     s.reset(*st);
     catenae::no_workspace        none{};
@@ -419,7 +419,7 @@ TYPED_TEST(ondes_formats, ANewFactorStartsFromRestAndTheVoiceStaysBounded) {
     two.drive      = 8.0;
     two.power      = true;
     two.level      = 1.0;
-    s.set_design(*stage::design_type::make(two, k_rate));
+    s.set_design(*stage::design_type::from_spec(two, k_rate));
     s.run(*st, none, catenae::span<const TypeParam>(ribbon.data(), 1), catenae::span<TypeParam>(y.data(), 1));
     EXPECT_EQ(st->factor, 2);
     for (int i = 0; i < 100; ++i) {
@@ -492,14 +492,16 @@ TYPED_TEST(ondes_formats, TheHostsClearIsAFreshStartAndAControlThreadSetsWhileAu
 TYPED_TEST(diffuseur_formats, MakeRefusesANumberNotFiniteAndARateNotAboveZeroOrPastThePalmesLargest) {
     cattools::metallique_spec m{};
     m.pitch = std::numeric_limits<double>::quiet_NaN();
-    EXPECT_EQ((cattools::metallique_stage<TypeParam, 1>::make(m, k_rate).error()), catenae::status::invalid_argument);
+    EXPECT_EQ((cattools::metallique_stage<TypeParam, 1>::from_spec(m, k_rate).error()),
+              catenae::status::invalid_argument);
     cattools::palme_spec p{};
     p.mix = std::numeric_limits<double>::infinity();
-    EXPECT_EQ((cattools::palme_stage<TypeParam, 1>::make(p, k_rate).error()), catenae::status::invalid_argument);
-    EXPECT_EQ((cattools::metallique_stage<TypeParam, 1>::make({}, 0.0).error()), catenae::status::out_of_range);
-    EXPECT_EQ((cattools::palme_stage<TypeParam, 1>::make({}, -1.0).error()), catenae::status::out_of_range);
-    EXPECT_TRUE((cattools::palme_stage<TypeParam, 1, 48000>::make({}, 48000.0).has_value()));
-    EXPECT_EQ((cattools::palme_stage<TypeParam, 1, 48000>::make({}, 48001.0).error()), catenae::status::out_of_range);
+    EXPECT_EQ((cattools::palme_stage<TypeParam, 1>::from_spec(p, k_rate).error()), catenae::status::invalid_argument);
+    EXPECT_EQ((cattools::metallique_stage<TypeParam, 1>::from_spec({}, 0.0).error()), catenae::status::out_of_range);
+    EXPECT_EQ((cattools::palme_stage<TypeParam, 1>::from_spec({}, -1.0).error()), catenae::status::out_of_range);
+    EXPECT_TRUE((cattools::palme_stage<TypeParam, 1, 48000>::from_spec({}, 48000.0).has_value()));
+    EXPECT_EQ((cattools::palme_stage<TypeParam, 1, 48000>::from_spec({}, 48001.0).error()),
+              catenae::status::out_of_range);
 }
 
 
@@ -558,7 +560,7 @@ TYPED_TEST(diffuseur_formats, APalmeStringInTuneRingsOnAfterTheToneStops) {
 template <typename Stage>
 void quiet_after_practical_tail(const typename Stage::spec_type& spec) {
     using sample  = typename Stage::sample_type;
-    const auto s  = *Stage::make(spec, k_rate);
+    const auto s  = *Stage::from_spec(spec, k_rate);
     auto       st = std::make_unique<typename Stage::state>();
     s.reset(*st);
     catenae::no_workspace none{};

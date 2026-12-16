@@ -28,8 +28,8 @@ to the audio thread through a catenae `mailbox`, and `process()` on one audio th
 - **Not yet decided in catenae, so not worked around here:** a control input at signal rate
   (trial T2), events (T1), storage the caller supplies for a long state (T5). An object that
   needs one states it under "Not ported". The TR-808 voices' `trigger()` and the TB-303's
-  messages are not T1: they apply before the next block, as a Max message does, and a note at a
-  frame within a block is the input signal's edge; a frame-accurate event without a signal waits
+  messages are not T1: they apply before the next buffer, as a Max message does, and a note at a
+  frame within a buffer is the input signal's edge; a frame-accurate event without a signal waits
   on T1. A control at signal rate an object cannot do without (tap.vca~'s gain) is one more
   channel of its input, as catenae's `PLAN.md` section 13 has it until D61's control port is built.
   A side input (tap.autowah~'s key) is more channels of the input too, until catenae decides one.
@@ -46,8 +46,12 @@ to the audio thread through a catenae `mailbox`, and `process()` on one audio th
   its list. A configuration is at most 512 bytes: a filter no setting changes is a constant
   (`tools/oversampling_tables.cpp` writes the oversamplers', checked on Linux by
   `tools.OversamplingTablesAreTheGeneratorsOutput`), and a design past the budget (the vocoder's
-  bands, a sequencer's pattern) is held by `design_view`, the caller keeping it, `make(spec, rate, storage)` writing it,
+  bands, a sequencer's pattern) is held by `design_view`, the caller keeping it, `from_spec(spec, rate, storage)` writing it,
   and `host` keeping the copy the stage views on the audio side.
+- catenae's words (its D64): a stage's or designer's factory is `from_spec(spec, rate)`, the rate
+  given beside the spec as a Max object is given it at `prepare()`; a circuit block's or an
+  oversampler's factory over bare numbers is `build()`; what one call passes is a *buffer*, and a
+  chain's own division of it a *chunk*.
 - A measured number is quoted with the command that reproduces it.
 - C++17, no exceptions, no RTTI, no heap; warnings are errors under catenae's own sets
   (`cattools_strict` links `catenae_test_warnings`: GCC's, Clang's `-Weverything` less its list,

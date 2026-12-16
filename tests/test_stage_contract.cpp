@@ -63,10 +63,10 @@ namespace {
     template <typename Stage>
     Stage made(typename Stage::design_type& storage) {
         if constexpr (catenae::holds_view<Stage>::value) {
-            return *Stage::make({}, k_rate, storage);
+            return *Stage::from_spec({}, k_rate, storage);
         }
         else {
-            return *Stage::make({}, k_rate);
+            return *Stage::from_spec({}, k_rate);
         }
     }
 
@@ -83,7 +83,7 @@ namespace {
         EXPECT_TRUE(catenae_test::reset_ignores_storage(stage));
         EXPECT_TRUE(catenae_test::counts_are_exact(stage));
         EXPECT_TRUE(catenae_test::arrival_numbers_hold(stage, traits::has_exact_latency));
-        EXPECT_TRUE(catenae_test::chunking_is_bit_exact(stage));
+        EXPECT_TRUE(catenae_test::splitting_is_bit_exact(stage));
     }
 
 

@@ -67,19 +67,19 @@ namespace {
     catenae::expected<Stage, catenae::status> made(const typename Stage::spec_type& spec,
                                                    typename Stage::design_type&     storage) {
         if constexpr (catenae::holds_view<Stage>::value) {
-            return Stage::make(spec, k_rate, storage);
+            return Stage::from_spec(spec, k_rate, storage);
         }
         else {
-            return Stage::make(spec, k_rate);
+            return Stage::from_spec(spec, k_rate);
         }
     }
 
 
-    /// `x` (In samples a frame) through a stage of `spec`, from rest, in blocks of `block` frames.
+    /// `x` (In samples a frame) through a stage of `spec`, from rest, in buffers of `buffer` frames.
     template <typename Stage, std::size_t In = 1>
     std::vector<typename Stage::sample_type> run_in_blocks(const typename Stage::spec_type&                spec,
                                                            const std::vector<typename Stage::sample_type>& x,
-                                                           std::size_t                                     block) {
+                                                           std::size_t                                     buffer) {
         using sample      = typename Stage::sample_type;
         auto       design = std::make_unique<typename Stage::design_type>(); // what a viewing stage views
         const auto stage  = made<Stage>(spec, *design);
@@ -89,8 +89,8 @@ namespace {
         catenae::no_workspace none{};
         const std::size_t     frames = x.size() / In;
         std::vector<sample>   y(frames);
-        for (std::size_t at = 0; at < frames; at += block) {
-            const std::size_t n = std::min(block, frames - at);
+        for (std::size_t at = 0; at < frames; at += buffer) {
+            const std::size_t n = std::min(buffer, frames - at);
             stage->run(*st, none, catenae::span<const sample>(x.data() + at * In, n * In),
                        catenae::span<sample>(y.data() + at, n));
         }
@@ -123,7 +123,7 @@ TYPED_TEST(spectral_formats, AreStagesWhoseConfigurationIsPlainNumbers) {
                   "a configuration is trivially copyable");
     static_assert(std::is_trivially_copyable<typename nr::design_type>::value, "so is a design");
     static_assert(nr::exact_latency == catenae::ratio{512, 1}, "TapTools' latency, N");
-    const auto s = nr::make({}, k_rate);
+    const auto s = nr::from_spec({}, k_rate);
     ASSERT_TRUE(s.has_value());
     EXPECT_EQ(s->latency().nominal, 512.0f);
     EXPECT_EQ(s->tail_frames(), 1023u);
@@ -134,12 +134,12 @@ TYPED_TEST(spectral_formats, RefuseANumberNotFiniteAndHoldTheirRanges) {
     using nr         = cattools::nr_stage<TypeParam, 512>;
     using spectra    = cattools::spectra_stage<TypeParam, 512>;
     const double nan = std::numeric_limits<double>::quiet_NaN();
-    EXPECT_EQ(nr::make({nan, 2.0}, k_rate).error(), catenae::status::invalid_argument);
-    EXPECT_EQ(spectra::make({std::numeric_limits<double>::infinity()}, k_rate).error(),
+    EXPECT_EQ(nr::from_spec({nan, 2.0}, k_rate).error(), catenae::status::invalid_argument);
+    EXPECT_EQ(spectra::from_spec({std::numeric_limits<double>::infinity()}, k_rate).error(),
               catenae::status::invalid_argument);
-    EXPECT_EQ(nr::make({5.0, 99.0}, k_rate)->design().threshold, TypeParam(1));
-    EXPECT_EQ(nr::make({5.0, 99.0}, k_rate)->design().slope, TypeParam(64));
-    EXPECT_EQ(spectra::make({-1.0}, k_rate)->design().remap, 0.0);
+    EXPECT_EQ(nr::from_spec({5.0, 99.0}, k_rate)->design().threshold, TypeParam(1));
+    EXPECT_EQ(nr::from_spec({5.0, 99.0}, k_rate)->design().slope, TypeParam(64));
+    EXPECT_EQ(spectra::from_spec({-1.0}, k_rate)->design().remap, 0.0);
 }
 
 
@@ -249,14 +249,14 @@ TYPED_TEST(vocoder_formats, IsAStageOfTwoSignalsInAndOneOut) {
     static_assert(catenae::holds_view<stage>::value, "its bands are past a configuration's size: it views them");
     static_assert(sizeof(stage) <= catenae::max_configuration_bytes, "within a configuration's size");
     typename stage::design_type design{};
-    const auto                  s = stage::make({}, k_rate, design);
+    const auto                  s = stage::from_spec({}, k_rate, design);
     ASSERT_TRUE(s.has_value());
     EXPECT_EQ(&s->design(), &design);
     EXPECT_GT(s->tail_frames(), s->practical_tail_frames());
     EXPECT_LT(s->tail_frames(), static_cast<std::size_t>(10 * k_rate));
-    EXPECT_EQ(stage::make({std::numeric_limits<double>::quiet_NaN()}, k_rate, design).error(),
+    EXPECT_EQ(stage::from_spec({std::numeric_limits<double>::quiet_NaN()}, k_rate, design).error(),
               catenae::status::invalid_argument);
-    EXPECT_EQ(stage::make({}, 0.0, design).error(), catenae::status::out_of_range);
+    EXPECT_EQ(stage::from_spec({}, 0.0, design).error(), catenae::status::out_of_range);
 }
 
 

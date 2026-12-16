@@ -89,7 +89,7 @@ struct vocoder_design {
     /// The design of `spec` at `rate`, values held to tap.vocoder~'s ranges, or
     /// `invalid_argument` where a number is not finite, `out_of_range` where the rate is not
     /// above 0, or the cookbook's status.
-    static catenae::expected<vocoder_design, catenae::status> make(const vocoder_spec& spec, double rate) noexcept;
+    static catenae::expected<vocoder_design, catenae::status> from_spec(const vocoder_spec& spec, double rate) noexcept;
 
     /// Band `i`'s centre, Hz: even in log frequency from 50 Hz to 12 kHz.
     static double centre(std::size_t i) noexcept {
@@ -100,7 +100,7 @@ struct vocoder_design {
   private:
     static catenae::expected<band_design, catenae::status> band_of(std::size_t i, double q, double rate) noexcept {
         const double fc = std::min(centre(i), 0.45 * rate); // well below Nyquist
-        return band_design::make(catenae::biquad_spec{catenae::biquad_response::bandpass_peak, fc / rate, q, 0.0});
+        return band_design::from_spec(catenae::biquad_spec{catenae::biquad_response::bandpass_peak, fc / rate, q, 0.0});
     }
 
     template <std::size_t... I>
@@ -144,9 +144,9 @@ class vocoder_stage : public catenae::one_to_one {
 
     /// The vocoder of `spec` at `rate`, its design written into `storage`, which the stage
     /// views; or the designer's status. Outside the audio path.
-    static catenae::expected<vocoder_stage, catenae::status> make(const vocoder_spec& spec, double rate,
-                                                                  design_type& storage) noexcept {
-        const auto design = design_type::make(spec, rate);
+    static catenae::expected<vocoder_stage, catenae::status> from_spec(const vocoder_spec& spec, double rate,
+                                                                       design_type& storage) noexcept {
+        const auto design = design_type::from_spec(spec, rate);
         if (!design) {
             return catenae::unexpected<catenae::status>(design.error());
         }
@@ -271,8 +271,8 @@ class vocoder_stage : public catenae::one_to_one {
 
 
 template <typename S>
-catenae::expected<vocoder_design<S>, catenae::status> vocoder_design<S>::make(const vocoder_spec& spec,
-                                                                              double              rate) noexcept {
+catenae::expected<vocoder_design<S>, catenae::status> vocoder_design<S>::from_spec(const vocoder_spec& spec,
+                                                                                   double              rate) noexcept {
     if (!(std::isfinite(spec.q) && std::isfinite(spec.response) && std::isfinite(spec.gain)
           && std::isfinite(spec.sibilance) && std::isfinite(spec.mix) && std::isfinite(rate))) {
         return catenae::unexpected<catenae::status>(catenae::status::invalid_argument);

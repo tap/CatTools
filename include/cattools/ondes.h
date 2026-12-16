@@ -121,11 +121,11 @@ struct ondes_design {
 
     /// A design at the defaults at 48 kHz, as a host holds before it is prepared.
     ondes_design() noexcept
-    : ondes_design(*make(ondes_spec{}, 48000.0)) {}
+    : ondes_design(*from_spec(ondes_spec{}, 48000.0)) {}
 
     /// The design of `spec` at `rate`, or `invalid_argument` where a number is not finite and
     /// `out_of_range` where the rate is not above 0. Values are held to their ranges.
-    static catenae::expected<ondes_design, catenae::status> make(const ondes_spec& spec, double rate) noexcept;
+    static catenae::expected<ondes_design, catenae::status> from_spec(const ondes_spec& spec, double rate) noexcept;
 
   private:
     explicit ondes_design(decimator d) noexcept
@@ -169,8 +169,8 @@ class ondes_stage : public catenae::one_to_one {
     : m_design(design) {}
 
     /// The voice of `spec` at `rate`, or the designer's status. Outside the audio path.
-    static catenae::expected<ondes_stage, catenae::status> make(const ondes_spec& spec, double rate) noexcept {
-        const auto design = design_type::make(spec, rate);
+    static catenae::expected<ondes_stage, catenae::status> from_spec(const ondes_spec& spec, double rate) noexcept {
+        const auto design = design_type::from_spec(spec, rate);
         if (!design) {
             return catenae::unexpected<catenae::status>(design.error());
         }
@@ -320,8 +320,8 @@ class ondes_stage : public catenae::one_to_one {
 
 
 template <typename S>
-catenae::expected<ondes_design<S>, catenae::status> ondes_design<S>::make(const ondes_spec& spec,
-                                                                          double            rate) noexcept {
+catenae::expected<ondes_design<S>, catenae::status> ondes_design<S>::from_spec(const ondes_spec& spec,
+                                                                               double            rate) noexcept {
     if (!(std::isfinite(spec.key) && std::isfinite(spec.depth) && std::isfinite(spec.detect)
           && std::isfinite(spec.drive) && std::isfinite(spec.level) && std::isfinite(spec.smooth)
           && std::isfinite(rate))) {
@@ -334,7 +334,7 @@ catenae::expected<ondes_design<S>, catenae::status> ondes_design<S>::make(const 
     const int        v      = std::clamp(spec.oversample, 1, 8);
     const int        factor = v >= 8 ? 8 : v >= 4 ? 4 : v >= 2 ? 2 : 1;
     const double     osr    = rate * factor;
-    const auto       lp     = catenae::butterworth_design<S, 8>::make(0.45 / static_cast<double>(factor));
+    const auto       lp     = catenae::butterworth_design<S, 8>::from_spec({0.45 / static_cast<double>(factor)});
 
     ondes_design d{decimator(*lp)};
     d.key_curve   = &touche_curve<S>::of(touche_mode::displacement);

@@ -73,7 +73,7 @@ namespace tr808 {
 
         /// The design of `spec` at `rate`, or `invalid_argument` where a number is not finite,
         /// `out_of_range` where the rate is not above 0. Values are held to their ranges.
-        static catenae::expected<clap_design, catenae::status> make(const clap_spec& spec, double rate) noexcept;
+        static catenae::expected<clap_design, catenae::status> from_spec(const clap_spec& spec, double rate) noexcept;
     };
 
 
@@ -106,8 +106,8 @@ namespace tr808 {
         : m_design(design) {}
 
         /// The voice of `spec` at `rate`, or the designer's status. Outside the audio path.
-        static catenae::expected<clap, catenae::status> make(const clap_spec& spec, double rate) noexcept {
-            const auto design = design_type::make(spec, rate);
+        static catenae::expected<clap, catenae::status> from_spec(const clap_spec& spec, double rate) noexcept {
+            const auto design = design_type::from_spec(spec, rate);
             if (!design) {
                 return catenae::unexpected<catenae::status>(design.error());
             }
@@ -182,8 +182,8 @@ namespace tr808 {
 
 
     template <typename S>
-    catenae::expected<clap_design<S>, catenae::status> clap_design<S>::make(const clap_spec& spec,
-                                                                            double           rate) noexcept {
+    catenae::expected<clap_design<S>, catenae::status> clap_design<S>::from_spec(const clap_spec& spec,
+                                                                                 double           rate) noexcept {
         if (!all_finite(spec.level, spec.tail, spec.drive, rate)) {
             return catenae::unexpected<catenae::status>(catenae::status::invalid_argument);
         }
@@ -192,10 +192,10 @@ namespace tr808 {
         }
         const S     fs = static_cast<S>(rate);
         clap_design d{};
-        d.band         = bandpass<S>::make(fs, S(2060.0), S(1.0));
+        d.band         = bandpass<S>::build(fs, S(2060.0), S(1.0));
         d.ma_hp        = first_order<S>::highpass(S(5500.0), fs);
         d.ma_lp        = first_order<S>::lowpass(S(15000.0), fs);
-        d.ma_envelope  = decay_env<S>::make(S(0.4e-3), S(7e-3), fs);
+        d.ma_envelope  = decay_env<S>::build(S(0.4e-3), S(7e-3), fs);
         d.tooth_fall   = std::exp(S(-1) / (S(4e-3) * fs));
         d.tail_fall    = std::exp(S(-1) / (S(100e-3) * fs));
         d.level        = std::clamp(static_cast<S>(spec.level), S(0), S(1));

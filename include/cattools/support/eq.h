@@ -37,7 +37,7 @@ class eq_setting {
 
     /// Flat, jumped to. Designs a filter: outside the audio path.
     eq_setting() noexcept
-    : m_design{*catenae::biquad_design<S, 1>::make(
+    : m_design{*catenae::biquad_design<S, 1>::from_spec(
                    catenae::biquad_spec{catenae::biquad_response::peaking, 0.1, 0.7071067811865476, 0.0}),
                0} {}
 
@@ -64,8 +64,8 @@ class section_setting {
 
     /// Flat. Designs a filter: outside the audio path.
     section_setting() noexcept
-    : m_design{
-          *design_type::make(catenae::biquad_spec{catenae::biquad_response::peaking, 0.1, 0.7071067811865476, 0.0})} {}
+    : m_design{*design_type::from_spec(
+          catenae::biquad_spec{catenae::biquad_response::peaking, 0.1, 0.7071067811865476, 0.0})} {}
 
     /// `design`.
     explicit section_setting(const design_type& design) noexcept
@@ -87,7 +87,7 @@ template <typename S>
 catenae::expected<eq_setting<S>, catenae::status> eq_design(catenae::biquad_response response, double hz, double q,
                                                             double gain_db, double rate,
                                                             std::uint32_t ramp_frames) noexcept {
-    const auto filter = catenae::biquad_design<S, 1>::make(catenae::biquad_spec{response, hz / rate, q, gain_db});
+    const auto filter = catenae::biquad_design<S, 1>::from_spec(catenae::biquad_spec{response, hz / rate, q, gain_db});
     if (!filter) {
         return catenae::unexpected<catenae::status>(filter.error());
     }

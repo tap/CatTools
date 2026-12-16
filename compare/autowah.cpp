@@ -1,7 +1,7 @@
 /// @file autowah.cpp
 /// @brief The envelope filter against TapTools' own kernel.
 ///
-/// tap.autowah~: plucked notes, a sawtooth decaying under noise, 24,000 frames in blocks of 64 at
+/// tap.autowah~: plucked notes, a sawtooth decaying under noise, 24,000 frames in buffers of 64 at
 /// 44.1, 48 and 96 kHz, in nine voicings (the pedal's home, the band-pass node on a half-wave
 /// rectifier, the driven circuit, a sweep down, the sensitivity off, a key that is not the audio,
 /// a mix and a gain, the resonance near its top while driven, and the bass voicing), the

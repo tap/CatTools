@@ -34,7 +34,7 @@ namespace {
     }
 
 
-    /// A stage of a design and its state, run in blocks.
+    /// A stage of a design and its state, run in buffers.
     template <typename Stage>
     struct runner {
         using sample                        = typename Stage::sample_type;
@@ -42,16 +42,16 @@ namespace {
 
         explicit runner(const typename Stage::spec_type& spec)
         : design(std::make_unique<typename Stage::design_type>())
-        , stage(*Stage::make(spec, k_rate, *design))
+        , stage(*Stage::from_spec(spec, k_rate, *design))
         , st(std::make_unique<typename Stage::state>()) {
             stage.reset(*st);
         }
 
-        std::vector<sample> run(const std::vector<sample>& phase, std::size_t block = 64) {
+        std::vector<sample> run(const std::vector<sample>& phase, std::size_t buffer = 64) {
             std::vector<sample>   y(phase.size() * out_ch);
             catenae::no_workspace none{};
-            for (std::size_t at = 0; at < phase.size(); at += block) {
-                const std::size_t n = std::min(block, phase.size() - at);
+            for (std::size_t at = 0; at < phase.size(); at += buffer) {
+                const std::size_t n = std::min(buffer, phase.size() - at);
                 stage.run(*st, none, catenae::span<const sample>(phase.data() + at, n),
                           catenae::span<sample>(y.data() + at * out_ch, n * out_ch));
             }
@@ -59,7 +59,7 @@ namespace {
         }
 
         void set(const typename Stage::spec_type& spec) {
-            *design = *Stage::design_type::make(spec, k_rate);
+            *design = *Stage::design_type::from_spec(spec, k_rate);
             stage.set_design(*design);
         }
 
@@ -123,15 +123,15 @@ TYPED_TEST(step_seq_formats, MakeRefusesANumberNotFiniteAndARateNotAboveZero) {
     auto                       n_design = std::make_unique<typename note::design_type>();
     cattools::trigger_row_spec t{};
     t.steps[5].velocity = std::numeric_limits<double>::quiet_NaN();
-    EXPECT_EQ(trig::make(t, k_rate, *t_design).error(), catenae::status::invalid_argument);
+    EXPECT_EQ(trig::from_spec(t, k_rate, *t_design).error(), catenae::status::invalid_argument);
     cattools::note_row_spec n{};
     n.swing = std::numeric_limits<double>::infinity();
-    EXPECT_EQ(note::make(n, k_rate, *n_design).error(), catenae::status::invalid_argument);
+    EXPECT_EQ(note::from_spec(n, k_rate, *n_design).error(), catenae::status::invalid_argument);
     n                 = {};
     n.steps[63].pitch = std::numeric_limits<double>::quiet_NaN();
-    EXPECT_EQ(note::make(n, k_rate, *n_design).error(), catenae::status::invalid_argument);
-    EXPECT_EQ(trig::make({}, 0.0, *t_design).error(), catenae::status::out_of_range);
-    EXPECT_EQ(note::make({}, -1.0, *n_design).error(), catenae::status::out_of_range);
+    EXPECT_EQ(note::from_spec(n, k_rate, *n_design).error(), catenae::status::invalid_argument);
+    EXPECT_EQ(trig::from_spec({}, 0.0, *t_design).error(), catenae::status::out_of_range);
+    EXPECT_EQ(note::from_spec({}, -1.0, *n_design).error(), catenae::status::out_of_range);
 }
 
 

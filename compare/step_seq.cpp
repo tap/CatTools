@@ -1,7 +1,7 @@
 /// @file step_seq.cpp
 /// @brief tap.808.seq~ and tap.303.seq~ against TapTools' own rows.
 ///
-/// Each row clocked by four phases, 96,000 frames at 48 kHz in blocks of 64: a phasor of 0.5 s, the
+/// Each row clocked by four phases, 96,000 frames at 48 kHz in buffers of 64: a phasor of 0.5 s, the
 /// same running backward, the same jumping by 0.37 every 5,000 frames, and a line from -1 rising
 /// 2.3 cycles a second, which the rows wrap; each with swing 0, 2/3 and 1 and a length of 16 or 12.
 /// Before block 0 a pattern drawn from the noise is set and a second stored in slot 1; before block

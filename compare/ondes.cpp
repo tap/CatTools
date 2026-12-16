@@ -1,7 +1,7 @@
 /// @file ondes.cpp
 /// @brief The Ondes Martenot's objects against TapTools' own kernels.
 ///
-/// tap.touche~: noise scaled by the key, 9,600 frames in blocks of 64 at 44.1, 48 and 96 kHz, its
+/// tap.touche~: noise scaled by the key, 9,600 frames in buffers of 64 at 44.1, 48 and 96 kHz, its
 /// position set before blocks 0, 30, 60, 90 and 120 (through the silent zone, the floor, the band
 /// and full press) with the smoothing at 20 ms, each column; and the position as a signal, a slow
 /// sine over the travel. The key's ramp is TapTools' law, so it is compared ramping. tap.triode~:

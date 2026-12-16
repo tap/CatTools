@@ -4,7 +4,7 @@
 /// @file
 /// @brief The oversamplers' low-passes as constants, written by `tools/oversampling_tables.cpp`.
 ///
-/// Generated: do not edit. Each is catenae's Butterworth `make()` at its frequency, its rows
+/// Generated: do not edit. Each is catenae's Butterworth `from_spec()` at its frequency, its rows
 /// printed exactly.
 
 #ifndef CATTOOLS_SUPPORT_OVERSAMPLING_TABLES_H
@@ -46,7 +46,7 @@ namespace detail {
             }},
         }};
 
-        /// Its numbers, as `make()` reports them.
+        /// Its numbers, as `from_spec()` reports them.
         static constexpr catenae::biquad_numbers k_by2_numbers = {
             0x1.87a03cp+0f, // nominal latency
             0x1.1bcf94p+1f, // its deviation
@@ -73,7 +73,7 @@ namespace detail {
             }},
         }};
 
-        /// Its numbers, as `make()` reports them.
+        /// Its numbers, as `from_spec()` reports them.
         static constexpr catenae::biquad_numbers k_by4_numbers = {
             0x1.c552f2p+1f, // nominal latency
             0x1.2bbfe4p+1f, // its deviation
@@ -100,7 +100,7 @@ namespace detail {
             }},
         }};
 
-        /// Its numbers, as `make()` reports them.
+        /// Its numbers, as `from_spec()` reports them.
         static constexpr catenae::biquad_numbers k_by8_numbers = {
             0x1.d441b4p+2f, // nominal latency
             0x1.f40d74p+1f, // its deviation
@@ -141,7 +141,7 @@ namespace detail {
             }},
         }};
 
-        /// Its numbers, as `make()` reports them.
+        /// Its numbers, as `from_spec()` reports them.
         static constexpr catenae::biquad_numbers k_doubling_numbers = {
             0x1.8019d6p+1f, // nominal latency
             0x1.90f86ap+2f, // its deviation
@@ -173,7 +173,7 @@ namespace detail {
             }},
         }};
 
-        /// Its numbers, as `make()` reports them.
+        /// Its numbers, as `from_spec()` reports them.
         static constexpr catenae::biquad_numbers k_by2_numbers = {
             0x1.87a03cp+0f, // nominal latency
             0x1.1bcf94p+1f, // its deviation
@@ -200,7 +200,7 @@ namespace detail {
             }},
         }};
 
-        /// Its numbers, as `make()` reports them.
+        /// Its numbers, as `from_spec()` reports them.
         static constexpr catenae::biquad_numbers k_by4_numbers = {
             0x1.c552f2p+1f, // nominal latency
             0x1.2bbfe4p+1f, // its deviation
@@ -227,7 +227,7 @@ namespace detail {
             }},
         }};
 
-        /// Its numbers, as `make()` reports them.
+        /// Its numbers, as `from_spec()` reports them.
         static constexpr catenae::biquad_numbers k_by8_numbers = {
             0x1.d441b4p+2f, // nominal latency
             0x1.f40d74p+1f, // its deviation
@@ -268,7 +268,7 @@ namespace detail {
             }},
         }};
 
-        /// Its numbers, as `make()` reports them.
+        /// Its numbers, as `from_spec()` reports them.
         static constexpr catenae::biquad_numbers k_doubling_numbers = {
             0x1.8019d6p+1f, // nominal latency
             0x1.90f86ap+2f, // its deviation

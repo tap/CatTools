@@ -66,7 +66,8 @@ namespace tr808 {
 
         /// The design of `spec` at `rate`, or `invalid_argument` where a number is not finite,
         /// `out_of_range` where the rate is not above 0. Values are held to their ranges.
-        static catenae::expected<cymbal_design, catenae::status> make(const cymbal_spec& spec, double rate) noexcept;
+        static catenae::expected<cymbal_design, catenae::status> from_spec(const cymbal_spec& spec,
+                                                                           double             rate) noexcept;
     };
 
 
@@ -96,8 +97,8 @@ namespace tr808 {
         : m_design(design) {}
 
         /// The cymbal of `spec` at `rate`, or the designer's status. Outside the audio path.
-        static catenae::expected<cymbal, catenae::status> make(const cymbal_spec& spec, double rate) noexcept {
-            const auto design = design_type::make(spec, rate);
+        static catenae::expected<cymbal, catenae::status> from_spec(const cymbal_spec& spec, double rate) noexcept {
+            const auto design = design_type::from_spec(spec, rate);
             if (!design) {
                 return catenae::unexpected<catenae::status>(design.error());
             }
@@ -145,8 +146,8 @@ namespace tr808 {
 
 
     template <typename S>
-    catenae::expected<cymbal_design<S>, catenae::status> cymbal_design<S>::make(const cymbal_spec& spec,
-                                                                                double             rate) noexcept {
+    catenae::expected<cymbal_design<S>, catenae::status> cymbal_design<S>::from_spec(const cymbal_spec& spec,
+                                                                                     double             rate) noexcept {
         if (!all_finite(spec.tone, spec.decay, spec.level, spec.tuning, spec.tolerance, rate)) {
             return catenae::unexpected<catenae::status>(catenae::status::invalid_argument);
         }
@@ -157,13 +158,13 @@ namespace tr808 {
         const S       decay = std::clamp(static_cast<S>(spec.decay), S(0), S(1));
         const S       tau   = S(0.13) + decay * (S(0.60) - S(0.13));
         cymbal_design d{};
-        d.bank    = metal_bank<S>::make(static_cast<S>(spec.tuning), static_cast<S>(spec.tolerance), spec.seed, fs);
-        d.band_hi = bandpass<S>::make(fs, S(7100.0), S(1.5));
-        d.band_lo = bandpass<S>::make(fs, S(3440.0), S(1.5));
+        d.bank    = metal_bank<S>::build(static_cast<S>(spec.tuning), static_cast<S>(spec.tolerance), spec.seed, fs);
+        d.band_hi = bandpass<S>::build(fs, S(7100.0), S(1.5));
+        d.band_lo = bandpass<S>::build(fs, S(3440.0), S(1.5));
         d.hp_hi   = first_order<S>::highpass(S(9000.0), fs);
-        d.strike  = decay_env<S>::make(S(0.4e-3), S(0.15), fs);
-        d.ring    = decay_env<S>::make(S(0.4e-3), tau, fs);
-        d.body    = decay_env<S>::make(S(0.4e-3), S(0.15), fs);
+        d.strike  = decay_env<S>::build(S(0.4e-3), S(0.15), fs);
+        d.ring    = decay_env<S>::build(S(0.4e-3), tau, fs);
+        d.body    = decay_env<S>::build(S(0.4e-3), S(0.15), fs);
         d.tone    = std::clamp(static_cast<S>(spec.tone), S(0), S(1));
         d.level   = std::clamp(static_cast<S>(spec.level), S(0), S(1));
         d.practical_tail_frames = tail_frames_for(std::max(tau, S(0.15)), fs, S(4));

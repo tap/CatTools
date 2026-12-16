@@ -2,7 +2,7 @@
 /// @brief tap.nr~, tap.spectra~ and tap.vocoder~ against TapTools' own kernels.
 ///
 /// Each scenario runs one object and the kernel it replaces over the same input, 16,384 frames in
-/// blocks of 64, with three changes of parameters on the way, set before a block in both. The
+/// blocks of 64, with three changes of parameters on the way, set before a buffer in both. The
 /// noise reduction and the remap run on noise at 256, 1,024 and 4,096 frames a segment; the
 /// vocoder on noise as its modulator and a saw as its carrier at 44.1, 48 and 96 kHz, with and
 /// without sibilance and at two mixes, its response, gain and seed changed on the way; a change of

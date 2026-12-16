@@ -42,11 +42,11 @@ class oversampling {
 
     /// A factor of 2, TapTools' default.
     constexpr oversampling() noexcept
-    : oversampling(make(2)) {}
+    : oversampling(build(2)) {}
 
     /// A factor of 1, 2 or 4, or 8 where `largest` is 8 (any other is the nearest below, 1 at
     /// least).
-    static constexpr oversampling make(int factor, int largest = 4) noexcept {
+    static constexpr oversampling build(int factor, int largest = 4) noexcept {
         const int top = largest >= 8 ? 8 : 4;
         const int f   = factor >= 8 && top == 8 ? 8 : factor >= 4 ? 4 : factor >= 2 ? 2 : 1;
         return oversampling(f);
@@ -122,10 +122,10 @@ class cascade_oversampling {
 
     /// A factor of 4, TapTools' default.
     constexpr cascade_oversampling() noexcept
-    : cascade_oversampling(make(4)) {}
+    : cascade_oversampling(build(4)) {}
 
     /// A factor of 1, 2, 4 or 8 (any other is the nearest below, 1 at least).
-    static constexpr cascade_oversampling make(int factor) noexcept {
+    static constexpr cascade_oversampling build(int factor) noexcept {
         const int f = factor >= 8 ? 8 : factor >= 4 ? 4 : factor >= 2 ? 2 : 1;
         return cascade_oversampling(f);
     }

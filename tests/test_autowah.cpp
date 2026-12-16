@@ -24,23 +24,23 @@ namespace {
     constexpr double k_rate = 48000.0;
 
 
-    /// `x` through a stage of `spec`, from rest, in blocks of `block` frames.
+    /// `x` through a stage of `spec`, from rest, in buffers of `buffer` frames.
     template <typename Stage>
     std::vector<typename Stage::sample_type> run_in_blocks(const typename Stage::spec_type&                spec,
                                                            const std::vector<typename Stage::sample_type>& x,
-                                                           std::size_t                                     block = 64) {
+                                                           std::size_t buffer = 64) {
         using sample                = typename Stage::sample_type;
         constexpr std::size_t In    = Stage::input_port::channels;
         constexpr std::size_t Out   = Stage::output_port::channels;
-        const auto            stage = Stage::make(spec, k_rate);
+        const auto            stage = Stage::from_spec(spec, k_rate);
         EXPECT_TRUE(stage.has_value());
         auto st = std::make_unique<typename Stage::state>();
         stage->reset(*st);
         catenae::no_workspace none{};
         const std::size_t     frames = x.size() / In;
         std::vector<sample>   y(frames * Out);
-        for (std::size_t at = 0; at < frames; at += block) {
-            const std::size_t n = std::min(block, frames - at);
+        for (std::size_t at = 0; at < frames; at += buffer) {
+            const std::size_t n = std::min(buffer, frames - at);
             stage->run(*st, none, catenae::span<const sample>(x.data() + at * In, n * In),
                        catenae::span<sample>(y.data() + at * Out, n * Out));
         }
@@ -113,12 +113,12 @@ TYPED_TEST(autowah_formats, MakeRefusesANumberNotFiniteAndARateNotAboveZero) {
     using stage              = cattools::autowah_stage<TypeParam, 1>;
     cattools::autowah_spec s = still();
     s.bias                   = std::numeric_limits<double>::quiet_NaN();
-    EXPECT_EQ(stage::make(s, k_rate).error(), catenae::status::invalid_argument);
+    EXPECT_EQ(stage::from_spec(s, k_rate).error(), catenae::status::invalid_argument);
     s      = still();
     s.gain = std::numeric_limits<double>::infinity();
-    EXPECT_EQ(stage::make(s, k_rate).error(), catenae::status::invalid_argument);
-    EXPECT_EQ(stage::make(still(), 0.0).error(), catenae::status::out_of_range);
-    EXPECT_TRUE(stage::make(still(), k_rate).has_value());
+    EXPECT_EQ(stage::from_spec(s, k_rate).error(), catenae::status::invalid_argument);
+    EXPECT_EQ(stage::from_spec(still(), 0.0).error(), catenae::status::out_of_range);
+    EXPECT_TRUE(stage::from_spec(still(), k_rate).has_value());
 }
 
 
@@ -250,9 +250,9 @@ TYPED_TEST(autowah_formats, TheDrivenCircuitStaysBoundedAndADriveOfNoneIsClean) 
     // The tanh holds the band node; the low node follows the driven input, 24 dB over a level of
     // 4, and stands within a fifth of it.
     EXPECT_LT(largest(y), TypeParam(4.0 * std::pow(10.0, 24.0 / 20.0) * 1.2));
-    EXPECT_FALSE(stage::make(still(), k_rate)->design().driven);
-    EXPECT_TRUE(stage::make(driven, k_rate)->design().driven);
-    EXPECT_EQ(stage::make(driven, k_rate)->design().oversampler.factor(), 2);
+    EXPECT_FALSE(stage::from_spec(still(), k_rate)->design().driven);
+    EXPECT_TRUE(stage::from_spec(driven, k_rate)->design().driven);
+    EXPECT_EQ(stage::from_spec(driven, k_rate)->design().oversampler.factor(), 2);
 }
 
 
@@ -262,7 +262,7 @@ TYPED_TEST(autowah_formats, AfterItsTailTheOutputAndTheSweepHaveLetGo) {
         cattools::autowah_spec s = still();
         s.resonance              = res;
         s.decay                  = 40.0;
-        const auto        made   = stage::make(s, k_rate);
+        const auto        made   = stage::from_spec(s, k_rate);
         const std::size_t tail   = made->practical_tail_frames();
         ASSERT_GT(tail, 0u);
         ASSERT_LT(tail, 200000u);
@@ -279,18 +279,18 @@ TYPED_TEST(autowah_formats, ADrivenSectionThatCanOscillateReportsAnEndlessTail) 
     cattools::autowah_spec s = still();
     s.drive                  = 6.0;
     s.resonance              = 1.0;
-    EXPECT_EQ(stage::make(s, k_rate)->tail_frames(), cattools::endless_tail);
+    EXPECT_EQ(stage::from_spec(s, k_rate)->tail_frames(), cattools::endless_tail);
     s.drive = 0.0; // the clean circuit floors its damping
-    EXPECT_LT(stage::make(s, k_rate)->tail_frames(), cattools::endless_tail);
+    EXPECT_LT(stage::from_spec(s, k_rate)->tail_frames(), cattools::endless_tail);
 }
 
 
 TYPED_TEST(autowah_formats, TheLatencyIsTheSectionsDelayAtTheBiasAndGrowsWhenDriven) {
     using stage                  = cattools::autowah_stage<TypeParam, 1>;
-    const auto             clean = stage::make(still(), k_rate)->latency();
+    const auto             clean = stage::from_spec(still(), k_rate)->latency();
     cattools::autowah_spec d     = still();
     d.drive                      = 3.0;
-    const auto driven            = stage::make(d, k_rate)->latency();
+    const auto driven            = stage::from_spec(d, k_rate)->latency();
     EXPECT_GT(clean.nominal, 0.0f);
     EXPECT_TRUE(std::isfinite(clean.nominal));
     EXPECT_GT(driven.nominal, 0.0f);
@@ -304,13 +304,13 @@ TYPED_TEST(autowah_formats, AChangeRampsTheNumbersToTheNewDesignAndAChangeOfCirc
     cattools::autowah_spec b = a;
     b.bias                   = 600.0;
     b.resonance              = 0.2;
-    auto s                   = *stage::make(a, k_rate);
+    auto s                   = *stage::from_spec(a, k_rate);
     auto st                  = std::make_unique<typename stage::state>();
     s.reset(*st);
     catenae::no_workspace  none{};
     std::vector<TypeParam> x(64, TypeParam(0.1));
     std::vector<TypeParam> y(64);
-    s.set_design(*stage::design_type::make(b, k_rate));
+    s.set_design(*stage::design_type::from_spec(b, k_rate));
     const std::uint32_t frames = s.design().ramp_frames;
     EXPECT_EQ(frames, 960u);
     s.run(*st, none, x, y);
@@ -322,7 +322,7 @@ TYPED_TEST(autowah_formats, AChangeRampsTheNumbersToTheNewDesignAndAChangeOfCirc
 
     cattools::autowah_spec c = b;
     c.drive                  = 6.0;
-    s.set_design(*stage::design_type::make(c, k_rate));
+    s.set_design(*stage::design_type::from_spec(c, k_rate));
     s.run(*st, none, catenae::span<const TypeParam>(x.data(), 1), catenae::span<TypeParam>(y.data(), 1));
     EXPECT_TRUE(st->driven);
     EXPECT_EQ(st->ramp.current, s.design().numbers);
@@ -332,9 +332,9 @@ TYPED_TEST(autowah_formats, AChangeRampsTheNumbersToTheNewDesignAndAChangeOfCirc
 TYPED_TEST(autowah_formats, TheFactoryVoicingsAreMadeAndTheFixedFilterHasItsSensitivityOff) {
     using stage = cattools::autowah_stage<TypeParam, 1>;
     for (const auto& v : cattools::autowah_factory) {
-        EXPECT_TRUE(stage::make(v, k_rate).has_value());
+        EXPECT_TRUE(stage::from_spec(v, k_rate).has_value());
     }
-    EXPECT_EQ(stage::make(cattools::autowah_factory[3], k_rate)->design().numbers[stage::design_type::sensitivity],
+    EXPECT_EQ(stage::from_spec(cattools::autowah_factory[3], k_rate)->design().numbers[stage::design_type::sensitivity],
               TypeParam(0));
     EXPECT_EQ(cattools::autowah_factory[1].bias, 120.0);
 }

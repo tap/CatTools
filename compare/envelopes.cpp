@@ -2,7 +2,7 @@
 /// @brief The envelope and the amplifier against TapTools' own kernels.
 ///
 /// tap.adsr~: a gate of notes at three amplitudes, with retriggers during the attack and during
-/// the release, 48,000 frames in blocks of 64 at 44.1, 48 and 96 kHz, each curve and each
+/// the release, 48,000 frames in buffers of 64 at 44.1, 48 and 96 kHz, each curve and each
 /// sensitivity, the times, the sustain and the threshold changed before blocks 0, 150, 300 and
 /// 450, and one set more whose curve changes there too. tap.vca~: noise times a gain that moves
 /// through 0 and up to 3, 7,680 frames at the three rates, each circuit with its coupling on and

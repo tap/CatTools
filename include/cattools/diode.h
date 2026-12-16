@@ -237,7 +237,7 @@ struct diode_design {
 
     /// The design of `spec` at `rate`, or `invalid_argument` where a number is not finite,
     /// `out_of_range` where the rate is not above 0. Values are held to their ranges.
-    static catenae::expected<diode_design, catenae::status> make(const diode_spec& spec, double rate) noexcept;
+    static catenae::expected<diode_design, catenae::status> from_spec(const diode_spec& spec, double rate) noexcept;
 };
 
 
@@ -272,8 +272,8 @@ class diode_filter : public catenae::one_to_one {
     : m_design(design) {}
 
     /// The diode ladder of `spec` at `rate`, or the designer's status. Outside the audio path.
-    static catenae::expected<diode_filter, catenae::status> make(const diode_spec& spec, double rate) noexcept {
-        const auto design = design_type::make(spec, rate);
+    static catenae::expected<diode_filter, catenae::status> from_spec(const diode_spec& spec, double rate) noexcept {
+        const auto design = design_type::from_spec(spec, rate);
         if (!design) {
             return catenae::unexpected<catenae::status>(design.error());
         }
@@ -361,8 +361,8 @@ class diode_filter : public catenae::one_to_one {
 
 
 template <typename S>
-catenae::expected<diode_design<S>, catenae::status> diode_design<S>::make(const diode_spec& spec,
-                                                                          double            rate) noexcept {
+catenae::expected<diode_design<S>, catenae::status> diode_design<S>::from_spec(const diode_spec& spec,
+                                                                               double            rate) noexcept {
     if (!(std::isfinite(spec.gain) && std::isfinite(spec.frequency) && std::isfinite(spec.resonance)
           && std::isfinite(spec.drive) && std::isfinite(spec.fbhp) && std::isfinite(spec.smooth)
           && std::isfinite(rate))) {
@@ -373,7 +373,7 @@ catenae::expected<diode_design<S>, catenae::status> diode_design<S>::make(const 
     }
     diode_design d{};
     d.solver            = spec.solver == diode_solver::exact ? diode_solver::exact : diode_solver::fast;
-    d.oversampler       = oversampling<S>::make(spec.oversample);
+    d.oversampler       = oversampling<S>::build(spec.oversample);
     d.ramp_frames       = ramp_frames_of(std::max(0.0, spec.smooth), rate);
     const S fs_os       = static_cast<S>(rate) * static_cast<S>(d.oversampler.factor());
     d.numbers[g]        = diode_core<S>::stage_gain(static_cast<S>(std::clamp(spec.frequency, 10.0, 20000.0)), fs_os);

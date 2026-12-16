@@ -46,9 +46,9 @@ The TR-808's voices are not in catenae: each is a catenae stage written here (`t
 its circuit's blocks (`tr808/circuit.h`) each split into numbers made between calls and memory the
 stage's state holds, and `tr808::voice<Stage>` is what a host holds. A voice fires on a rising edge
 of its input signal through 1e-3, the edge's height its accent, or on `trigger()` from the control
-thread before the next block (a bang at a frame within a block waits on catenae's events, trial
+thread before the next buffer (a bang at a frame within a buffer waits on catenae's events, trial
 T1, and is the signal's edge meanwhile); it has no latency, and its tail is practical (120 dB of its slowest
-part at its settings, which the battery measures). A new panel takes effect at the next block and
+part at its settings, which the battery measures). A new panel takes effect at the next buffer and
 keeps the voice ringing; a new seed takes effect at the next `clear()`.
 
 The ladder and the diode ladder are stages of their own too, solved without a delay in the loop
@@ -60,8 +60,8 @@ are the same filter. Past their threshold they sing on with no input, so their t
 The TB-303 voice takes two signals, as tap.303~ does: the pitch as a MIDI note and the gate,
 whose rise through 1e-3 plays the note, accented by its height above 1; a pitch that moves while
 the gate is held slides. Its messages (`note`, `bang`, `release`, a pitch alone, `clear`) are
-carried to the audio thread in their order and applied before the next block, sixteen at most
-between two blocks. Its cutoff and its pitch move every frame, so a frame calls `exp2`, `tan` and
+carried to the audio thread in their order and applied before the next buffer, sixteen at most
+between two buffers. Its cutoff and its pitch move every frame, so a frame calls `exp2`, `tan` and
 `tanh`; its tail is the VCA's release once the gate falls.
 The distortions are stages of their own as well: tap.overdrive~'s clipper in a loop with a
 low-pass, tap.fuzz~'s two clipping stages and tap.svf~'s driven circuit, each run faster than the
@@ -196,7 +196,7 @@ if (!filter.prepare(48000.0, {cattools::svf_mode::lowpass, 4, 1200.0, 0.3})) {
 const auto held = filter.set_frequency(30000.0);      // ramped over `smooth` ms; held->frequency is 20000
 static_cast<void>(filter.set_mode(cattools::svf_mode::bandpass)); // at once
 
-// The audio thread, a block at a time:
+// The audio thread, a buffer at a time:
 filter.process(in, out);                              // spans, or containers
 ```
 
@@ -242,7 +242,7 @@ at 48 kHz, each file scaled to a peak of -1 dBFS. `build/tools/cattools_render_t
 `tools/render_spectral.cpp`, `tools/render_envelopes.cpp`, `tools/render_autowah.cpp`,
 `tools/render_ondes.cpp`, `tools/render_step_seq.cpp`).
 
-Or the stage alone, in a chain: `*cattools::tr808::kick<float>::make({}, 48000.0) | catenae::gain<float, 1>{0.5f, 64}`.
+Or the stage alone, in a chain: `*cattools::tr808::kick<float>::from_spec({}, 48000.0) | catenae::gain<float, 1>{0.5f, 64}`.
 
 The host flushes subnormals to zero on its audio thread, as catenae assumes. CatTools has no
 license yet; what it carries from TapTools, and TapTools' license, are in `NOTICE.md`.

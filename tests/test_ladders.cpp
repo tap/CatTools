@@ -62,20 +62,20 @@ namespace {
     };
 
 
-    /// `x` through a stage of `spec`, from rest, in blocks of `block`.
+    /// `x` through a stage of `spec`, from rest, in buffers of `buffer`.
     template <typename Stage>
     std::vector<typename Stage::sample_type> run_in_blocks(const typename Stage::spec_type&                spec,
                                                            const std::vector<typename Stage::sample_type>& x,
-                                                           std::size_t                                     block) {
+                                                           std::size_t                                     buffer) {
         using sample     = typename Stage::sample_type;
-        const auto stage = Stage::make(spec, k_rate);
+        const auto stage = Stage::from_spec(spec, k_rate);
         EXPECT_TRUE(stage.has_value());
         auto st = std::make_unique<typename Stage::state>();
         stage->reset(*st);
         catenae::no_workspace none{};
         std::vector<sample>   y(x.size());
-        for (std::size_t at = 0; at < x.size(); at += block) {
-            const std::size_t n = std::min(block, x.size() - at);
+        for (std::size_t at = 0; at < x.size(); at += buffer) {
+            const std::size_t n = std::min(buffer, x.size() - at);
             stage->run(*st, none, catenae::span<const sample>(x.data() + at, n),
                        catenae::span<sample>(y.data() + at, n));
         }
@@ -118,11 +118,11 @@ TYPED_TEST(ladder_kinds, IsAStageWhoseConfigurationIsPlainNumbers) {
     static_assert(std::is_trivially_copyable<stage>::value, "a configuration is trivially copyable");
     static_assert(std::is_trivially_copyable<typename stage::design_type>::value, "so is a design");
     static_assert(std::is_aggregate<typename stage::state>::value, "a state is an aggregate");
-    const auto s = stage::make(kind::at(1000.0, 0.5), k_rate);
+    const auto s = stage::from_spec(kind::at(1000.0, 0.5), k_rate);
     ASSERT_TRUE(s.has_value());
     EXPECT_EQ(s->tail_frames(), cattools::endless_tail); // it can sing
     EXPECT_GT(s->latency().nominal, 0.0f);               // the factor's two low-passes
-    const auto plain = stage::make(kind::at(1000.0, 0.5, 0.0, 1), k_rate);
+    const auto plain = stage::from_spec(kind::at(1000.0, 0.5, 0.0, 1), k_rate);
     EXPECT_EQ(plain->latency().nominal, 0.0f);
 }
 
@@ -132,9 +132,9 @@ TYPED_TEST(ladder_kinds, RefusesANumberNotFiniteAndARateNotAboveZero) {
     using stage = typename kind::stage;
     auto spec   = kind::at(1000.0, 0.5);
     spec.drive  = std::numeric_limits<double>::quiet_NaN();
-    EXPECT_EQ(stage::make(spec, k_rate).error(), catenae::status::invalid_argument);
-    EXPECT_EQ(stage::make(kind::at(1000.0, 0.5), 0.0).error(), catenae::status::out_of_range);
-    EXPECT_EQ(stage::make(kind::at(1000.0, 0.5), std::numeric_limits<double>::infinity()).error(),
+    EXPECT_EQ(stage::from_spec(spec, k_rate).error(), catenae::status::invalid_argument);
+    EXPECT_EQ(stage::from_spec(kind::at(1000.0, 0.5), 0.0).error(), catenae::status::out_of_range);
+    EXPECT_EQ(stage::from_spec(kind::at(1000.0, 0.5), std::numeric_limits<double>::infinity()).error(),
               catenae::status::invalid_argument);
 }
 
@@ -142,12 +142,12 @@ TYPED_TEST(ladder_kinds, RefusesANumberNotFiniteAndARateNotAboveZero) {
 TYPED_TEST(ladder_kinds, HoldsItsNumbersToTapToolsRanges) {
     using kind   = ladder_kind<typename TypeParam::type, TypeParam::diode>;
     using stage  = typename kind::stage;
-    const auto a = stage::make(kind::at(20000.0, TypeParam::diode ? 1.5 : 1.1), k_rate);
-    const auto b = stage::make(kind::at(1e9, 99.0), k_rate);
+    const auto a = stage::from_spec(kind::at(20000.0, TypeParam::diode ? 1.5 : 1.1), k_rate);
+    const auto b = stage::from_spec(kind::at(1e9, 99.0), k_rate);
     EXPECT_EQ(a->design().numbers, b->design().numbers);
     auto odd       = kind::at(1000.0, 0.5);
     odd.oversample = 3; // not a factor: TapTools' 2
-    EXPECT_EQ(stage::make(odd, k_rate)->design().oversampler.factor(), 2);
+    EXPECT_EQ(stage::from_spec(odd, k_rate)->design().oversampler.factor(), 2);
 }
 
 
@@ -200,8 +200,8 @@ TYPED_TEST(ladder_kinds, AChangeRampsItsNumbersOverTheSmoothingTime) {
     using kind       = ladder_kind<typename TypeParam::type, TypeParam::diode>;
     using sample     = typename TypeParam::type;
     using stage      = typename kind::stage;
-    auto       s     = stage::make(kind::at(500.0, 0.3, 10.0), k_rate);
-    const auto goal  = stage::make(kind::at(4000.0, 0.9, 10.0), k_rate)->design();
+    auto       s     = stage::from_spec(kind::at(500.0, 0.3, 10.0), k_rate);
+    const auto goal  = stage::from_spec(kind::at(4000.0, 0.9, 10.0), k_rate)->design();
     const auto start = s->design().numbers;
     auto       st    = std::make_unique<typename stage::state>();
     s->reset(*st);
@@ -223,8 +223,8 @@ TYPED_TEST(ladder_kinds, ANewFactorStartsFromRest) {
     using kind                 = ladder_kind<typename TypeParam::type, TypeParam::diode>;
     using sample               = typename TypeParam::type;
     using stage                = typename kind::stage;
-    auto                  s    = stage::make(kind::at(800.0, 0.9, 20.0, 2), k_rate);
-    const auto            four = stage::make(kind::at(1600.0, 0.5, 20.0, 4), k_rate);
+    auto                  s    = stage::from_spec(kind::at(800.0, 0.9, 20.0, 2), k_rate);
+    const auto            four = stage::from_spec(kind::at(1600.0, 0.5, 20.0, 4), k_rate);
     const auto            x    = sine<sample>(330.0, 2000, 0.5);
     auto                  st   = std::make_unique<typename stage::state>();
     catenae::no_workspace none{};
@@ -309,9 +309,9 @@ TEST(Ladder, ItsModesAreTheXpandersMixes) {
 
 
 TEST(Ladder, ItsChannelsAreIndependent) {
-    auto               s  = cattools::ladder_filter<float, 2>::make(ladder_kind<float, false>::at(700.0, 1.0), k_rate);
-    auto               st = std::make_unique<cattools::ladder_filter<float, 2>::state>();
-    const auto         l  = sine<float>(200.0, 1000, 0.5);
+    auto       s  = cattools::ladder_filter<float, 2>::from_spec(ladder_kind<float, false>::at(700.0, 1.0), k_rate);
+    auto       st = std::make_unique<cattools::ladder_filter<float, 2>::state>();
+    const auto l  = sine<float>(200.0, 1000, 0.5);
     std::vector<float> x(2000);
     for (std::size_t n = 0; n < 1000; ++n) {
         x[2 * n] = l[n];

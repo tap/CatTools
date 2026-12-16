@@ -3,11 +3,11 @@
 ///
 /// The object a Max wrapper of tap.808.<name>~ holds, written once for every voice: the rate
 /// given once to `prepare()`, the voice's spec (its panel and its bends) set on one control thread,
-/// and the voice run a block at a time on one audio thread, from a trigger signal or from none. A
+/// and the voice run a buffer at a time on one audio thread, from a trigger signal or from none. A
 /// spec is made into a design on the control thread and crosses to the audio thread through a
 /// catenae `mailbox`, newest winning, with two counts: of triggers (`trigger()`, a bang), each
 /// with its last accent, and of clears. Counts and not flags, so a trigger or a clear posted
-/// before a later change is carried by it; two triggers of one kind before a block are one, at
+/// before a later change is carried by it; two triggers of one kind before a buffer are one, at
 /// the later accent, as two messages between two of TapTools' perform calls are. Before the next
 /// frame the audio thread clears, applies the design (the circuit's memory kept, as a knob
 /// turned), then fires.
@@ -16,7 +16,7 @@
 /// |----------|------------------------------------------------------------------------------------|
 /// | Threads  | `prepare()` with the audio stopped; `set()`, `trigger()` and `clear()` on one        |
 /// |          | control thread; `process()` on one audio thread                                     |
-/// | Triggers | the signal's rising edges, and `trigger()`: fired before the next block's first frame |
+/// | Triggers | the signal's rising edges, and `trigger()`: fired before the next buffer's first frame |
 /// | Refused  | a spec number not finite, `invalid_argument`; a rate not above 0, `out_of_range`     |
 //
 // Copyright 2026 Timothy Place
@@ -72,7 +72,7 @@ namespace tr808 {
         catenae::expected<spec_type, status> prepare(double rate, const spec_type& first = {}) noexcept {
             m_engine.reset();
             m_box.reset();
-            const auto design = design_type::make(first, rate);
+            const auto design = design_type::from_spec(first, rate);
             if (!design) {
                 return catenae::unexpected<status>(design.error());
             }
@@ -86,13 +86,13 @@ namespace tr808 {
             return first;
         }
 
-        /// A new spec, from the next block; the spec, or why it was refused, in which case
+        /// A new spec, from the next buffer; the spec, or why it was refused, in which case
         /// nothing changes. On the control thread, after `prepare()`.
         catenae::expected<spec_type, status> set(const spec_type& next) noexcept {
             if (!m_engine) {
                 return catenae::unexpected<status>(status::unsupported);
             }
-            const auto design = design_type::make(next, m_rate);
+            const auto design = design_type::from_spec(next, m_rate);
             if (!design) {
                 return catenae::unexpected<status>(design.error());
             }
@@ -113,7 +113,7 @@ namespace tr808 {
         }
 
         /// Fire trigger `which` (0, or 1 for a hi-hat's open) with `accent`, 0 to 1, before the
-        /// next block: a bang. On the control thread, after `prepare()`.
+        /// next buffer: a bang. On the control thread, after `prepare()`.
         void trigger(double accent = 1.0, std::size_t which = 0) noexcept {
             if (!m_engine) {
                 return;
@@ -124,7 +124,7 @@ namespace tr808 {
             post();
         }
 
-        /// Silence from the next block, nothing ringing. On the control thread, after
+        /// Silence from the next buffer, nothing ringing. On the control thread, after
         /// `prepare()`.
         void clear() noexcept {
             if (!m_engine) {

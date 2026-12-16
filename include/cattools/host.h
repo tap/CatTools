@@ -3,8 +3,8 @@
 ///
 /// The object a Max wrapper holds around one of CatTools' own stages: the rate given once to
 /// `prepare()`, the stage's spec (the object's attributes, in the host's units) set on one control
-/// thread, and the stage run a block at a time on one audio thread. A spec is made into a design
-/// on the control thread (`Stage::design_type::make(spec, rate)`) and crosses to the audio thread
+/// thread, and the stage run a buffer at a time on one audio thread. A spec is made into a design
+/// on the control thread (`Stage::design_type::from_spec(spec, rate)`) and crosses to the audio thread
 /// through a catenae `mailbox`, newest winning, with a count of clears, so a clear posted before a
 /// later change is carried by it. Before the next frame the audio thread clears, where one was
 /// asked for, then applies the design, which the stage ramps to or jumps to as its header says.
@@ -97,7 +97,7 @@ class host {
     catenae::expected<spec_type, status> prepare(double rate, const spec_type& first = {}) noexcept {
         m_engine.reset();
         m_box.reset();
-        const auto design = design_type::make(first, rate);
+        const auto design = design_type::from_spec(first, rate);
         if (!design) {
             return catenae::unexpected<status>(design.error());
         }
@@ -109,13 +109,13 @@ class host {
         return first;
     }
 
-    /// A new spec, from the next block; the spec, or why it was refused, in which case
+    /// A new spec, from the next buffer; the spec, or why it was refused, in which case
     /// nothing changes. On the control thread, after `prepare()`.
     catenae::expected<spec_type, status> set(const spec_type& next) noexcept {
         if (!m_engine) {
             return catenae::unexpected<status>(status::unsupported);
         }
-        const auto design = design_type::make(next, m_rate);
+        const auto design = design_type::from_spec(next, m_rate);
         if (!design) {
             return catenae::unexpected<status>(design.error());
         }
@@ -135,7 +135,7 @@ class host {
         return m_rate;
     }
 
-    /// At rest from the next block. On the control thread, after `prepare()`.
+    /// At rest from the next buffer. On the control thread, after `prepare()`.
     void clear() noexcept {
         if (!m_engine) {
             return;

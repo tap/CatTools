@@ -1,10 +1,10 @@
 /// @file tr808.cpp
 /// @brief The TR-808 voices against TapTools' own kernels, sample for sample.
 ///
-/// Each scenario runs one voice and the kernel it replaces for 96,000 frames in blocks of 64, at
+/// Each scenario runs one voice and the kernel it replaces for 96,000 frames in buffers of 64, at
 /// 44.1, 48 and 96 kHz: triggers as edges of the input signal (one held high for 200 frames,
-/// one at a lower accent) and as messages before a block, and three changes of the panel before
-/// blocks 300, 700 and 1,100. A change is set before a block in both. What a voice takes only at
+/// one at a lower accent) and as messages before a buffer, and three changes of the panel before
+/// blocks 300, 700 and 1,100. A change is set before a buffer in both. What a voice takes only at
 /// its start, its model, its size and its seed, is not changed on the way: TapTools silences the
 /// voice on a new model or size and reseeds at once, and CatTools keeps the voice ringing and
 /// reseeds at the next reset (the headers say so). It prints, for each scenario, the largest

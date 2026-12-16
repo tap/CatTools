@@ -5,7 +5,7 @@
 /// (notes, accents at gates of 1.5 and 2, slides where a gate is held into the next step), into
 /// the voice and into TapTools' kernel driven as tap.303~ drives it, at 44.1, 48 and 96 kHz,
 /// each factor, solver and VCA, at tolerance 0 and 0.7 of seed 7, with a change of the panel at
-/// the second bar. A change is set before a block in both, at once (smoothing 0). It prints the
+/// the second bar. A change is set before a buffer in both, at once (smoothing 0). It prints the
 /// largest distance of the `double` voice and of the `float` one from TapTools' `double` kernel,
 /// and fails a scenario whose `double` distance passes the bound. The `float` voice's oscillator
 /// keeps its phase in `float`, so the saw's edge lands a little away from TapTools' and the

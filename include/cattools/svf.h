@@ -3,14 +3,14 @@
 ///
 /// The object a host holds for tap.svf~: a sample rate given once, parameters in the host's own
 /// units (Hz, a resonance from 0 to 1, a morph position, a gain in dB, a smoothing time in ms), a
-/// mode and an order, and a block of audio at a time. The filter is catenae's `svf` (Simper's
+/// mode and an order, and a buffer of audio at a time. The filter is catenae's `svf` (Simper's
 /// trapezoidal state-variable filter), of one, two or four sections; this header adds only what
 /// TapTools' kernel (`taptools/svf.h` at a2b2260) put between the host and that filter: the
 /// mapping from the host's units to a design, an order that is chosen at run time, and the thread
 /// that sets a parameter being another than the one that runs the audio.
 ///
 /// A parameter is set on the control thread (`set()`, or the setters), where the design is made
-/// with catenae's `make()`; the design crosses to the audio thread through a catenae `mailbox`,
+/// with catenae's `from_spec()`; the design crosses to the audio thread through a catenae `mailbox`,
 /// newest winning, and `process()` applies it before its first frame. A change of frequency,
 /// resonance, morph or gain is ramped over the smoothing time by catenae's `svf`, which moves the
 /// filter's own numbers (`g`, `k` and the mixes) linearly; a change of mode or order applies at
@@ -368,9 +368,9 @@ class svf {
         svf_params lowpass     = held;
         lowpass.mode           = svf_mode::lowpass;
         const svf_params& many = is_eq(held.mode) ? lowpass : held;
-        const auto        one  = one_design::make(svf_spec_for<S>(held, m_rate, no_ramp));
-        const auto        two  = two_design::make(svf_spec_for<S>(with_order(many, 4), m_rate, no_ramp));
-        const auto        four = four_design::make(svf_spec_for<S>(with_order(many, 8), m_rate, no_ramp));
+        const auto        one  = one_design::from_spec(svf_spec_for<S>(held, m_rate, no_ramp));
+        const auto        two  = two_design::from_spec(svf_spec_for<S>(with_order(many, 4), m_rate, no_ramp));
+        const auto        four = four_design::from_spec(svf_spec_for<S>(with_order(many, 8), m_rate, no_ramp));
         if (!one) {
             return catenae::unexpected<status>(one.error());
         }
@@ -405,21 +405,21 @@ class svf {
         const std::uint32_t ramp     = jump ? 0 : ramp_frames_for(held.smooth, m_rate);
         const auto          spec     = svf_spec_for<S>(held, m_rate, ramp);
         if (sections == 1) {
-            const auto design = one_design::make(spec);
+            const auto design = one_design::from_spec(spec);
             if (!design) {
                 return catenae::unexpected<status>(design.error());
             }
             m_box.post(svf_setting<S>(*design, m_clears));
         }
         else if (sections == 2) {
-            const auto design = two_design::make(spec);
+            const auto design = two_design::from_spec(spec);
             if (!design) {
                 return catenae::unexpected<status>(design.error());
             }
             m_box.post(svf_setting<S>(*design, m_clears));
         }
         else {
-            const auto design = four_design::make(spec);
+            const auto design = four_design::from_spec(spec);
             if (!design) {
                 return catenae::unexpected<status>(design.error());
             }
@@ -536,7 +536,7 @@ class svf {
 
     template <typename Design>
     void post_made(const catenae::svf_spec<S>& spec) noexcept {
-        const auto design = Design::make(spec);
+        const auto design = Design::from_spec(spec);
         if (design) {
             m_box.post(svf_setting<S>(*design, m_clears));
         }

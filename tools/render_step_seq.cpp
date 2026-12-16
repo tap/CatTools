@@ -56,7 +56,7 @@ namespace {
         std::vector<float> out(phase.size()); // a voice's one channel
         for (std::size_t from = 0; from < phase.size(); from += k_block) {
             if (from % k_bar == 0) {
-                design = *Design::make(at(from / k_bar), k_rate);
+                design = *Design::from_spec(at(from / k_bar), k_rate);
                 catenae::apply_design<0>(chain, design);
             }
             static_cast<void>(chain.process(*st, *ws, catenae::span<const float>(phase.data() + from, k_block),
@@ -91,15 +91,16 @@ int main(int argc, char** argv) {
     const auto                          snare_row = row({12, 15}, {4});
     const auto                          clap_row  = row({}, {4, 12});
 
-    const auto kick  = play(catenae::chain(*cattools::trigger_row_stage<float>::make(kick_row, k_rate, kick_design))
-                                | *ct::kick<float>::make({}, k_rate),
-                            kick_design, phase, [&](std::size_t bar) { return swung(kick_row, bar); });
-    const auto snare = play(catenae::chain(*cattools::trigger_row_stage<float>::make(snare_row, k_rate, snare_design))
-                                | *ct::snare<float>::make({}, k_rate),
-                            snare_design, phase, [&](std::size_t bar) { return swung(snare_row, bar); });
-    const auto clap  = play(catenae::chain(*cattools::trigger_row_stage<float>::make(clap_row, k_rate, clap_design))
-                                | *ct::clap<float>::make({}, k_rate),
-                            clap_design, phase, [&](std::size_t bar) { return swung(clap_row, bar); });
+    const auto kick = play(catenae::chain(*cattools::trigger_row_stage<float>::from_spec(kick_row, k_rate, kick_design))
+                               | *ct::kick<float>::from_spec({}, k_rate),
+                           kick_design, phase, [&](std::size_t bar) { return swung(kick_row, bar); });
+    const auto snare =
+        play(catenae::chain(*cattools::trigger_row_stage<float>::from_spec(snare_row, k_rate, snare_design))
+                 | *ct::snare<float>::from_spec({}, k_rate),
+             snare_design, phase, [&](std::size_t bar) { return swung(snare_row, bar); });
+    const auto clap = play(catenae::chain(*cattools::trigger_row_stage<float>::from_spec(clap_row, k_rate, clap_design))
+                               | *ct::clap<float>::from_spec({}, k_rate),
+                           clap_design, phase, [&](std::size_t bar) { return swung(clap_row, bar); });
 
     // The line: sixteen steps, a note, its gate, accent and slide; a second pattern for bars 5 on.
     cattools::note_row_spec a{};
@@ -120,8 +121,8 @@ int main(int argc, char** argv) {
     voice.resonance = 0.8;
     voice.envmod    = 0.6;
     const auto line = play(
-        catenae::chain(*cattools::note_row_stage<float>::make(a, k_rate, line_design))
-            | *cattools::tb303<float>::make(voice, k_rate),
+        catenae::chain(*cattools::note_row_stage<float>::from_spec(a, k_rate, line_design))
+            | *cattools::tb303<float>::from_spec(voice, k_rate),
         line_design, phase, [&](std::size_t bar) {
             cattools::note_row_spec s =
                 bar >= 4 ? slots.recall(1, a, bar == 4 ? cattools::seq_apply::cycle : cattools::seq_apply::now) : a;

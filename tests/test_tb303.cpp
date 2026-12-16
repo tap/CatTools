@@ -28,7 +28,7 @@ namespace {
     template <typename T>
     struct rig {
         explicit rig(const cattools::tb303_spec& spec)
-        : stage(*cattools::tb303<T>::make(spec, k_rate))
+        : stage(*cattools::tb303<T>::from_spec(spec, k_rate))
         , st(std::make_unique<typename cattools::tb303<T>::state>()) {
             stage.reset(*st);
         }
@@ -116,7 +116,7 @@ TYPED_TEST(tb303_formats, IsAStageWhoseConfigurationIsPlainNumbers) {
     static_assert(std::is_trivially_copyable<stage>::value, "a configuration is trivially copyable");
     static_assert(std::is_trivially_copyable<typename stage::design_type>::value, "so is a design");
     static_assert(std::is_aggregate<typename stage::state>::value, "a state is an aggregate");
-    EXPECT_GT(stage::make({}, k_rate)->latency().nominal, 0.0f);
+    EXPECT_GT(stage::from_spec({}, k_rate)->latency().nominal, 0.0f);
 }
 
 
@@ -124,9 +124,10 @@ TYPED_TEST(tb303_formats, RefusesANumberNotFiniteAndARateNotAboveZero) {
     using stage = cattools::tb303<TypeParam>;
     cattools::tb303_spec s{};
     s.envmod = std::numeric_limits<double>::infinity();
-    EXPECT_EQ(stage::make(s, k_rate).error(), catenae::status::invalid_argument);
-    EXPECT_EQ(stage::make({}, -1.0).error(), catenae::status::out_of_range);
-    EXPECT_EQ(stage::make({}, std::numeric_limits<double>::quiet_NaN()).error(), catenae::status::invalid_argument);
+    EXPECT_EQ(stage::from_spec(s, k_rate).error(), catenae::status::invalid_argument);
+    EXPECT_EQ(stage::from_spec({}, -1.0).error(), catenae::status::out_of_range);
+    EXPECT_EQ(stage::from_spec({}, std::numeric_limits<double>::quiet_NaN()).error(),
+              catenae::status::invalid_argument);
 }
 
 
@@ -240,12 +241,12 @@ TYPED_TEST(tb303_formats, AnyBlockingGivesTheSameSamples) {
         in[2 * n]     = (n / 1500) % 2 == 0 ? TypeParam(36) : TypeParam(48);
         in[2 * n + 1] = static_cast<TypeParam>((n % 3000) < 2500 ? ((n / 3000) % 2 == 0 ? 1.0 : 1.5) : 0.0);
     }
-    const auto run = [&](std::size_t block) {
+    const auto run = [&](std::size_t buffer) {
         rig<TypeParam>         v(spec);
         std::vector<TypeParam> out(12000);
         catenae::no_workspace  none{};
-        for (std::size_t at = 0; at < 12000; at += block) {
-            const std::size_t n = std::min(block, 12000 - at);
+        for (std::size_t at = 0; at < 12000; at += buffer) {
+            const std::size_t n = std::min(buffer, 12000 - at);
             v.stage.run(*v.st, none, catenae::span<const TypeParam>(in.data() + 2 * at, 2 * n),
                         catenae::span<TypeParam>(out.data() + at, n));
         }
@@ -265,7 +266,7 @@ TYPED_TEST(tb303_formats, AChangeRampsItsNumbersOverTheSmoothingTime) {
     next.cutoff         = 300.0;
     next.envmod         = 1.0;
     next.gain           = -12.0;
-    const auto goal     = *cattools::tb303_design<TypeParam>::make(next, k_rate);
+    const auto goal     = *cattools::tb303_design<TypeParam>::from_spec(next, k_rate);
     ASSERT_EQ(goal.ramp_frames, 480u);
     v.stage.set_design(goal);
     v.play(45.0, 1.0, 479);

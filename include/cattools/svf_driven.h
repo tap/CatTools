@@ -109,8 +109,8 @@ struct svf_driven_design {
 
     /// The design of `spec` at `rate`, or `invalid_argument` where a number is not finite,
     /// `out_of_range` where the rate is not above 0. Values are held to their ranges.
-    static catenae::expected<svf_driven_design, catenae::status> make(const svf_driven_spec& spec,
-                                                                      double                 rate) noexcept;
+    static catenae::expected<svf_driven_design, catenae::status> from_spec(const svf_driven_spec& spec,
+                                                                           double                 rate) noexcept;
 };
 
 
@@ -153,9 +153,9 @@ class svf_driven_stage : public catenae::one_to_one {
     : m_design(design) {}
 
     /// The driven filter of `spec` at `rate`, or the designer's status. Outside the audio path.
-    static catenae::expected<svf_driven_stage, catenae::status> make(const svf_driven_spec& spec,
-                                                                     double                 rate) noexcept {
-        const auto design = design_type::make(spec, rate);
+    static catenae::expected<svf_driven_stage, catenae::status> from_spec(const svf_driven_spec& spec,
+                                                                          double                 rate) noexcept {
+        const auto design = design_type::from_spec(spec, rate);
         if (!design) {
             return catenae::unexpected<catenae::status>(design.error());
         }
@@ -400,8 +400,8 @@ namespace detail {
 
 
 template <typename S>
-catenae::expected<svf_driven_design<S>, catenae::status> svf_driven_design<S>::make(const svf_driven_spec& spec,
-                                                                                    double rate) noexcept {
+catenae::expected<svf_driven_design<S>, catenae::status> svf_driven_design<S>::from_spec(const svf_driven_spec& spec,
+                                                                                         double rate) noexcept {
     if (!detail::svf_driven_finite(spec, rate)) {
         return catenae::unexpected<catenae::status>(catenae::status::invalid_argument);
     }
@@ -426,7 +426,7 @@ catenae::expected<svf_driven_design<S>, catenae::status> svf_driven_design<S>::m
     const bool     eq        = is_eq(mode);
 
     svf_driven_design d{};
-    d.oversampler = oversampling<S>::make(spec.oversample);
+    d.oversampler = oversampling<S>::build(spec.oversample);
     d.ramp_frames = ramp_frames_of(std::max(0.0, spec.smooth), rate);
     d.sections    = eq ? 1u : order == 8 ? 4u : order == 4 ? 2u : 1u;
     d.structure =

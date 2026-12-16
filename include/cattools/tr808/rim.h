@@ -67,7 +67,7 @@ namespace tr808 {
 
         /// The design of `spec` at `rate`, or `invalid_argument` where a number is not finite,
         /// `out_of_range` where the rate is not above 0. Values are held to their ranges.
-        static catenae::expected<rim_design, catenae::status> make(const rim_spec& spec, double rate) noexcept;
+        static catenae::expected<rim_design, catenae::status> from_spec(const rim_spec& spec, double rate) noexcept;
     };
 
 
@@ -95,8 +95,8 @@ namespace tr808 {
         : m_design(design) {}
 
         /// The voice of `spec` at `rate`, or the designer's status. Outside the audio path.
-        static catenae::expected<rim, catenae::status> make(const rim_spec& spec, double rate) noexcept {
-            const auto design = design_type::make(spec, rate);
+        static catenae::expected<rim, catenae::status> from_spec(const rim_spec& spec, double rate) noexcept {
+            const auto design = design_type::from_spec(spec, rate);
             if (!design) {
                 return catenae::unexpected<catenae::status>(design.error());
             }
@@ -151,7 +151,8 @@ namespace tr808 {
 
 
     template <typename S>
-    catenae::expected<rim_design<S>, catenae::status> rim_design<S>::make(const rim_spec& spec, double rate) noexcept {
+    catenae::expected<rim_design<S>, catenae::status> rim_design<S>::from_spec(const rim_spec& spec,
+                                                                               double          rate) noexcept {
         if (!all_finite(spec.level, spec.drive, rate)) {
             return catenae::unexpected<catenae::status>(catenae::status::invalid_argument);
         }
@@ -162,14 +163,14 @@ namespace tr808 {
         const S     fs       = static_cast<S>(rate);
         const bool  rimshot  = spec.model == rim_model::rimshot;
         const S     decay    = rimshot ? S(0.014) : S(0.062);
-        const auto  hi       = voicing<S>::make(rimshot ? S(1667.0) : S(2500.0), decay, r_bridge);
-        const auto  lo       = voicing<S>::make(S(455.0), S(0.014), r_bridge);
+        const auto  hi       = voicing<S>::build(rimshot ? S(1667.0) : S(2500.0), decay, r_bridge);
+        const auto  lo       = voicing<S>::build(S(455.0), S(0.014), r_bridge);
         const S     drive    = static_cast<S>(spec.drive);
 
         rim_design d{};
-        d.hi                    = bridged_t<S>::make(hi.c_arm, hi.c_arm, r_bridge, S(0), S(0), hi.r_leg, fs);
-        d.lo                    = bridged_t<S>::make(lo.c_arm, lo.c_arm, r_bridge, S(0), S(0), lo.r_leg, fs);
-        d.envelope              = decay_env<S>::make(S(0.1e-3), decay / S(4.6), fs);
+        d.hi                    = bridged_t<S>::build(hi.c_arm, hi.c_arm, r_bridge, S(0), S(0), hi.r_leg, fs);
+        d.lo                    = bridged_t<S>::build(lo.c_arm, lo.c_arm, r_bridge, S(0), S(0), lo.r_leg, fs);
+        d.envelope              = decay_env<S>::build(S(0.1e-3), decay / S(4.6), fs);
         d.level                 = std::clamp(static_cast<S>(spec.level), S(0), S(1));
         d.drive                 = drive < S(0) ? (rimshot ? S(2.2) : S(0)) : drive;
         d.rimshot               = rimshot;

@@ -15,7 +15,7 @@
 /// quiescent point, inverted as the stage inverts, tabulated at 1,025 grid voltages over +-30 V by
 /// 48 bisections each and read by linear interpolation, and the output divided by the stage's small
 /// signal gain and the drive, so the drive changes the distortion and not the level. The nine
-/// curves (three tubes at three operating points) are solved once, at a design's first `make()`,
+/// curves (three tubes at three operating points) are solved once, at a design's first `from_spec()`,
 /// into static storage, and a design points at one.
 ///
 /// A change applies from the next call, as TapTools' setters do; the filters keep their memory. In
@@ -153,7 +153,7 @@ struct triode_curve {
     }
 
     /// The curve of `tube` at `point`, solved at its first call (outside the audio path: a
-    /// design's `make()` makes it) and held for the program's life.
+    /// design's `from_spec()` makes it) and held for the program's life.
     static const triode_curve& of(triode_tube tube, triode_point point) noexcept;
 };
 
@@ -179,7 +179,7 @@ struct triode_design {
 
     /// The design of `spec` at `rate`, or `invalid_argument` where a number is not finite and
     /// `out_of_range` where the rate is not above 0. The drive is held to its range.
-    static catenae::expected<triode_design, catenae::status> make(const triode_spec& spec, double rate) noexcept;
+    static catenae::expected<triode_design, catenae::status> from_spec(const triode_spec& spec, double rate) noexcept;
 };
 
 
@@ -225,8 +225,8 @@ class triode_stage : public catenae::one_to_one {
     : m_design(design) {}
 
     /// The stage of `spec` at `rate`, or the designer's status. Outside the audio path.
-    static catenae::expected<triode_stage, catenae::status> make(const triode_spec& spec, double rate) noexcept {
-        const auto design = design_type::make(spec, rate);
+    static catenae::expected<triode_stage, catenae::status> from_spec(const triode_spec& spec, double rate) noexcept {
+        const auto design = design_type::from_spec(spec, rate);
         if (!design) {
             return catenae::unexpected<catenae::status>(design.error());
         }
@@ -375,8 +375,8 @@ const triode_curve<S>& triode_curve<S>::of(triode_tube tube, triode_point point)
 
 
 template <typename S>
-catenae::expected<triode_design<S>, catenae::status> triode_design<S>::make(const triode_spec& spec,
-                                                                            double             rate) noexcept {
+catenae::expected<triode_design<S>, catenae::status> triode_design<S>::from_spec(const triode_spec& spec,
+                                                                                 double             rate) noexcept {
     if (!(std::isfinite(spec.drive) && std::isfinite(spec.highpass) && std::isfinite(spec.lowpass)
           && std::isfinite(rate))) {
         return catenae::unexpected<catenae::status>(catenae::status::invalid_argument);

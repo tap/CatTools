@@ -163,7 +163,7 @@ struct tb303_design {
 
     /// The design of `spec` at `rate`, or `invalid_argument` where a number is not finite,
     /// `out_of_range` where the rate is not above 0. Values are held to their ranges.
-    static catenae::expected<tb303_design, catenae::status> make(const tb303_spec& spec, double rate) noexcept;
+    static catenae::expected<tb303_design, catenae::status> from_spec(const tb303_spec& spec, double rate) noexcept;
 };
 
 
@@ -213,8 +213,8 @@ class tb303 : public catenae::one_to_one {
     : m_design(design) {}
 
     /// The voice of `spec` at `rate`, or the designer's status. Outside the audio path.
-    static catenae::expected<tb303, catenae::status> make(const tb303_spec& spec, double rate) noexcept {
-        const auto design = design_type::make(spec, rate);
+    static catenae::expected<tb303, catenae::status> from_spec(const tb303_spec& spec, double rate) noexcept {
+        const auto design = design_type::from_spec(spec, rate);
         if (!design) {
             return catenae::unexpected<catenae::status>(design.error());
         }
@@ -523,8 +523,8 @@ class tb303 : public catenae::one_to_one {
 
 
 template <typename S>
-catenae::expected<tb303_design<S>, catenae::status> tb303_design<S>::make(const tb303_spec& spec,
-                                                                          double            rate) noexcept {
+catenae::expected<tb303_design<S>, catenae::status> tb303_design<S>::from_spec(const tb303_spec& spec,
+                                                                               double            rate) noexcept {
     const double numbers[] = {spec.gain,     spec.tuning, spec.cutoff,    spec.resonance, spec.envmod,
                               spec.decay,    spec.accent, spec.waveform,  spec.slide,     spec.attack,
                               spec.accdecay, spec.drive,  spec.tolerance, spec.smooth,    rate};
@@ -586,7 +586,7 @@ catenae::expected<tb303_design<S>, catenae::status> tb303_design<S>::make(const 
     d.numbers[round_a] =
         static_cast<S>(1.0 - std::exp(-2.0 * pi_s * std::min(22000.0 - 14000.0 * imp, 0.45 * sr) / sr));
 
-    d.oversampler = oversampling<S>::make(spec.oversample);
+    d.oversampler = oversampling<S>::build(spec.oversample);
     d.rate        = static_cast<S>(sr);
     d.fs_os       = static_cast<S>(sr * d.oversampler.factor());
     d.gh          = diode_core<S>::high_pass_gain(S(150), d.fs_os);
@@ -624,7 +624,7 @@ catenae::expected<tb303_design<S>, catenae::status> tb303_design<S>::make(const 
 /// |----------|-----------------------------------------------------------------------------------|
 /// | Threads  | `prepare()` with the audio stopped; `set()` and the messages on one control         |
 /// |          | thread; `process()` on one audio thread                                             |
-/// | Messages | applied before the next block in the order sent; past 16 between two blocks, the    |
+/// | Messages | applied before the next buffer in the order sent; past 16 between two buffers, the    |
 /// |          | oldest are lost                                                                     |
 /// | Refused  | a spec number not finite, `invalid_argument`; a rate not above 0, `out_of_range`     |
 template <typename S>
@@ -636,7 +636,7 @@ class tb303_voice {
     using value_type  = S;               ///< a sample
     using status      = catenae::status; ///< why a spec was refused
 
-    static constexpr std::size_t queue = 16; ///< messages held between two blocks
+    static constexpr std::size_t queue = 16; ///< messages held between two buffers
 
     /// What crosses from the control thread: a design and the messages, numbered.
     struct setting {
@@ -656,7 +656,7 @@ class tb303_voice {
     catenae::expected<spec_type, status> prepare(double rate, const spec_type& first = {}) noexcept {
         m_engine.reset();
         m_box.reset();
-        const auto design = design_type::make(first, rate);
+        const auto design = design_type::from_spec(first, rate);
         if (!design) {
             return catenae::unexpected<status>(design.error());
         }
@@ -669,13 +669,13 @@ class tb303_voice {
         return first;
     }
 
-    /// A new spec, from the next block; the spec, or why it was refused, in which case
+    /// A new spec, from the next buffer; the spec, or why it was refused, in which case
     /// nothing changes. On the control thread, after `prepare()`.
     catenae::expected<spec_type, status> set(const spec_type& next) noexcept {
         if (!m_engine) {
             return catenae::unexpected<status>(status::unsupported);
         }
-        const auto design = design_type::make(next, m_rate);
+        const auto design = design_type::from_spec(next, m_rate);
         if (!design) {
             return catenae::unexpected<status>(design.error());
         }

@@ -99,8 +99,8 @@ int main(int argc, char** argv) {
     std::vector<float>    out;
     std::array<double, 2> phase{};
     for (const phrase& p : phrases) {
-        auto                                  env = *cattools::adsr_stage<float, 1>::make(p.envelope, k_rate);
-        auto                                  amp = *cattools::vca_stage<float, 1>::make(p.amplifier, k_rate);
+        auto                                  env = *cattools::adsr_stage<float, 1>::from_spec(p.envelope, k_rate);
+        auto                                  amp = *cattools::vca_stage<float, 1>::from_spec(p.amplifier, k_rate);
         cattools::adsr_stage<float, 1>::state env_st{};
         cattools::vca_stage<float, 1>::state  amp_st{};
         catenae::no_workspace                 none{};

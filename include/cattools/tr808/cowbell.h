@@ -63,7 +63,8 @@ namespace tr808 {
 
         /// The design of `spec` at `rate`, or `invalid_argument` where a number is not finite,
         /// `out_of_range` where the rate is not above 0. Values are held to their ranges.
-        static catenae::expected<cowbell_design, catenae::status> make(const cowbell_spec& spec, double rate) noexcept;
+        static catenae::expected<cowbell_design, catenae::status> from_spec(const cowbell_spec& spec,
+                                                                            double              rate) noexcept;
     };
 
 
@@ -90,8 +91,8 @@ namespace tr808 {
         : m_design(design) {}
 
         /// The bell of `spec` at `rate`, or the designer's status. Outside the audio path.
-        static catenae::expected<cowbell, catenae::status> make(const cowbell_spec& spec, double rate) noexcept {
-            const auto design = design_type::make(spec, rate);
+        static catenae::expected<cowbell, catenae::status> from_spec(const cowbell_spec& spec, double rate) noexcept {
+            const auto design = design_type::from_spec(spec, rate);
             if (!design) {
                 return catenae::unexpected<catenae::status>(design.error());
             }
@@ -134,8 +135,8 @@ namespace tr808 {
 
 
     template <typename S>
-    catenae::expected<cowbell_design<S>, catenae::status> cowbell_design<S>::make(const cowbell_spec& spec,
-                                                                                  double              rate) noexcept {
+    catenae::expected<cowbell_design<S>, catenae::status> cowbell_design<S>::from_spec(const cowbell_spec& spec,
+                                                                                       double rate) noexcept {
         if (!all_finite(spec.level, spec.tuning, spec.tolerance, spec.drive, rate)) {
             return catenae::unexpected<catenae::status>(catenae::status::invalid_argument);
         }
@@ -144,10 +145,10 @@ namespace tr808 {
         }
         const S        fs = static_cast<S>(rate);
         cowbell_design d{};
-        d.bank  = metal_bank<S>::make(static_cast<S>(spec.tuning), static_cast<S>(spec.tolerance), spec.seed, fs);
-        d.band  = bandpass<S>::make(fs, S(860.0), S(1.2));
-        d.fast  = decay_env<S>::make(S(0.2e-3), S(0.0045), fs);
-        d.slow  = decay_env<S>::make(S(0.2e-3), S(0.088), fs);
+        d.bank  = metal_bank<S>::build(static_cast<S>(spec.tuning), static_cast<S>(spec.tolerance), spec.seed, fs);
+        d.band  = bandpass<S>::build(fs, S(860.0), S(1.2));
+        d.fast  = decay_env<S>::build(S(0.2e-3), S(0.0045), fs);
+        d.slow  = decay_env<S>::build(S(0.2e-3), S(0.088), fs);
         d.level = std::clamp(static_cast<S>(spec.level), S(0), S(1));
         d.drive = std::max(S(0), static_cast<S>(spec.drive));
         d.practical_tail_frames = tail_frames_for(S(0.088), fs);

@@ -77,7 +77,7 @@ namespace tr808 {
 
         /// The design of `spec` at `rate`, or `invalid_argument` where a number is not finite,
         /// `out_of_range` where the rate is not above 0. Values are held to their ranges.
-        static catenae::expected<hat_design, catenae::status> make(const hat_spec& spec, double rate) noexcept;
+        static catenae::expected<hat_design, catenae::status> from_spec(const hat_spec& spec, double rate) noexcept;
     };
 
 
@@ -106,8 +106,8 @@ namespace tr808 {
         : m_design(design) {}
 
         /// The hat of `spec` at `rate`, or the designer's status. Outside the audio path.
-        static catenae::expected<hat, catenae::status> make(const hat_spec& spec, double rate) noexcept {
-            const auto design = design_type::make(spec, rate);
+        static catenae::expected<hat, catenae::status> from_spec(const hat_spec& spec, double rate) noexcept {
+            const auto design = design_type::from_spec(spec, rate);
             if (!design) {
                 return catenae::unexpected<catenae::status>(design.error());
             }
@@ -166,7 +166,8 @@ namespace tr808 {
 
 
     template <typename S>
-    catenae::expected<hat_design<S>, catenae::status> hat_design<S>::make(const hat_spec& spec, double rate) noexcept {
+    catenae::expected<hat_design<S>, catenae::status> hat_design<S>::from_spec(const hat_spec& spec,
+                                                                               double          rate) noexcept {
         if (!all_finite(spec.decay, spec.closed_level, spec.open_level, spec.tuning, spec.tolerance, rate)) {
             return catenae::unexpected<catenae::status>(catenae::status::invalid_argument);
         }
@@ -177,14 +178,14 @@ namespace tr808 {
         const S    decay = std::clamp(static_cast<S>(spec.decay), S(0), S(1));
         const S    tau   = S(0.020) + decay * (S(0.130) - S(0.020));
         hat_design d{};
-        d.bank       = metal_bank<S>::make(static_cast<S>(spec.tuning), static_cast<S>(spec.tolerance), spec.seed, fs);
-        d.band       = bandpass<S>::make(fs, S(7100.0), S(1.5));
+        d.bank       = metal_bank<S>::build(static_cast<S>(spec.tuning), static_cast<S>(spec.tolerance), spec.seed, fs);
+        d.band       = bandpass<S>::build(fs, S(7100.0), S(1.5));
         d.hp_closed  = first_order<S>::highpass(S(12000.0), fs);
         d.hp_open    = first_order<S>::highpass(S(8800.0), fs);
         d.hp_sizzle  = first_order<S>::highpass(S(13000.0), fs);
-        d.closed     = decay_env<S>::make(S(0.3e-3), S(0.016), fs);
-        d.open       = decay_env<S>::make(S(0.3e-3), tau, fs);
-        d.choke_fall = decay_env<S>::make(S(0.3e-3), S(0.0015), fs).decay_a;
+        d.closed     = decay_env<S>::build(S(0.3e-3), S(0.016), fs);
+        d.open       = decay_env<S>::build(S(0.3e-3), tau, fs);
+        d.choke_fall = decay_env<S>::build(S(0.3e-3), S(0.0015), fs).decay_a;
         d.closed_level          = std::clamp(static_cast<S>(spec.closed_level), S(0), S(1));
         d.open_level            = std::clamp(static_cast<S>(spec.open_level), S(0), S(1));
         d.practical_tail_frames = tail_frames_for(tau, fs, S(4));

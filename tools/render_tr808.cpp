@@ -43,7 +43,7 @@ namespace {
     /// The voice V of `spec` over `seconds`, fired by `hits`.
     template <typename V>
     std::vector<float> render(const typename V::spec_type& spec, const std::vector<hit>& hits, double seconds) {
-        const auto made = V::make(spec, k_rate);
+        const auto made = V::from_spec(spec, k_rate);
         if (!made) {
             std::printf("a spec was refused\n");
             return std::vector<float>(frames_of(seconds), 0.0f);

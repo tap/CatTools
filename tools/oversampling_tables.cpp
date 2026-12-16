@@ -3,7 +3,7 @@
 
 /// @file
 /// Writes `include/cattools/support/oversampling_tables.h`: the oversamplers' low-passes, which
-/// no setting changes, as constants. Each is catenae's Butterworth `make()` at its frequency, in
+/// no setting changes, as constants. Each is catenae's Butterworth `from_spec()` at its frequency, in
 /// `float` and `double`, its rows printed exactly, so the constant is the design bit for bit and a
 /// configuration need not hold it. CTest's `tools.OversamplingTablesAreTheGeneratorsOutput` fails
 /// when the committed header is not what this writes.
@@ -71,7 +71,7 @@ namespace {
     // One low-pass of order `Order` at `frequency` cycles per frame: its rows and its numbers.
     template <typename S, std::size_t Order>
     bool write_design(std::FILE* out, const char* name, double frequency, bool first = false) {
-        const auto design = catenae::butterworth_design<S, Order>::make(frequency);
+        const auto design = catenae::butterworth_design<S, Order>::from_spec({frequency});
         if (!design) {
             return false;
         }
@@ -91,7 +91,7 @@ namespace {
         }
         std::fprintf(out, "        }};\n");
         const catenae::biquad_numbers& n = design->numbers();
-        std::fprintf(out, "\n        /// Its numbers, as `make()` reports them.\n");
+        std::fprintf(out, "\n        /// Its numbers, as `from_spec()` reports them.\n");
         std::fprintf(out, "        static constexpr catenae::biquad_numbers k_%s_numbers = {\n", name);
         block(out, "            ",
               {{text<float>(n.nominal_latency), "nominal latency"},
@@ -133,7 +133,7 @@ int main(int argc, char** argv) {
     std::fprintf(out, "/// @file\n");
     std::fprintf(out, "/// @brief The oversamplers' low-passes as constants, written by "
                       "`tools/oversampling_tables.cpp`.\n");
-    std::fprintf(out, "///\n/// Generated: do not edit. Each is catenae's Butterworth `make()` at its frequency, "
+    std::fprintf(out, "///\n/// Generated: do not edit. Each is catenae's Butterworth `from_spec()` at its frequency, "
                       "its rows\n/// printed exactly.\n\n");
     std::fprintf(out,
                  "#ifndef CATTOOLS_SUPPORT_OVERSAMPLING_TABLES_H\n#define CATTOOLS_SUPPORT_OVERSAMPLING_TABLES_H\n\n");

@@ -62,19 +62,19 @@ namespace {
     template <typename V>
     struct running {
         explicit running(const typename V::spec_type& spec = {}, double rate = k_rate)
-        : stage(*V::make(spec, rate)) {
+        : stage(*V::from_spec(spec, rate)) {
             stage.reset(st);
         }
 
-        /// `frames` of the voice over `in`, `V::triggers` interleaved samples a frame, in blocks
-        /// of `block`.
-        std::vector<double> run(const std::vector<typename V::sample_type>& in, std::size_t block = 64) {
+        /// `frames` of the voice over `in`, `V::triggers` interleaved samples a frame, in buffers
+        /// of `buffer`.
+        std::vector<double> run(const std::vector<typename V::sample_type>& in, std::size_t buffer = 64) {
             using sample                 = typename V::sample_type;
             const std::size_t     frames = in.size() / V::triggers;
             std::vector<sample>   out(frames);
             catenae::no_workspace none{};
-            for (std::size_t at = 0; at < frames; at += block) {
-                const std::size_t n = std::min(block, frames - at);
+            for (std::size_t at = 0; at < frames; at += buffer) {
+                const std::size_t n = std::min(buffer, frames - at);
                 stage.run(st, none, catenae::span<const sample>(in.data() + at * V::triggers, n * V::triggers),
                           catenae::span<sample>(out.data() + at, n));
             }
@@ -137,7 +137,7 @@ TYPED_TEST(tr808_formats, EachVoiceIsACatenaeStage) {
 TYPED_TEST(tr808_formats, AVoiceRunsInAChainBeforeAGain) {
     using sample = TypeParam;
     using kick_t = ct::kick<sample>;
-    auto strip   = *kick_t::make({}, k_rate) | catenae::gain<sample, 1>{sample(0.5), 0};
+    auto strip   = *kick_t::from_spec({}, k_rate) | catenae::gain<sample, 1>{sample(0.5), 0};
     auto memory  = std::make_unique<catenae::memory_of<decltype(strip)>>();
     strip.reset(memory->state);
     std::vector<sample> in(4800, sample(0));
@@ -296,18 +296,19 @@ TYPED_TEST(tr808_formats, ANumberNotFiniteOrARateNotAboveZeroIsRefused) {
     constexpr double i       = std::numeric_limits<double>::infinity();
     const auto       invalid = catenae::status::invalid_argument;
     const auto       range   = catenae::status::out_of_range;
-    EXPECT_EQ(ct::kick_design<sample>::make(ct::kick_spec{q}, k_rate).error(), invalid);
-    EXPECT_EQ(ct::snare_design<sample>::make(ct::snare_spec{0.5, i}, k_rate).error(), invalid);
-    EXPECT_EQ(ct::tom_design<sample>::make(ct::tom_spec{ct::tom_size::mid, ct::tom_model::tom, q}, k_rate).error(),
+    EXPECT_EQ(ct::kick_design<sample>::from_spec(ct::kick_spec{q}, k_rate).error(), invalid);
+    EXPECT_EQ(ct::snare_design<sample>::from_spec(ct::snare_spec{0.5, i}, k_rate).error(), invalid);
+    EXPECT_EQ(ct::tom_design<sample>::from_spec(ct::tom_spec{ct::tom_size::mid, ct::tom_model::tom, q}, k_rate).error(),
               invalid);
-    EXPECT_EQ(ct::rim_design<sample>::make(ct::rim_spec{ct::rim_model::rimshot, 1.0, -i}, k_rate).error(), invalid);
-    EXPECT_EQ(ct::clap_design<sample>::make(ct::clap_spec{ct::clap_model::clap, 1.0, q}, k_rate).error(), invalid);
-    EXPECT_EQ(ct::cowbell_design<sample>::make(ct::cowbell_spec{1.0, i}, k_rate).error(), invalid);
-    EXPECT_EQ(ct::hat_design<sample>::make(ct::hat_spec{0.5, 1.0, q}, k_rate).error(), invalid);
-    EXPECT_EQ(ct::cymbal_design<sample>::make(ct::cymbal_spec{0.5, 0.5, 1.0, 1.0, q}, k_rate).error(), invalid);
-    EXPECT_EQ(ct::kick_design<sample>::make({}, q).error(), invalid);
-    EXPECT_EQ(ct::kick_design<sample>::make({}, 0.0).error(), range);
-    EXPECT_EQ(ct::hat_design<sample>::make({}, -48000.0).error(), range);
+    EXPECT_EQ(ct::rim_design<sample>::from_spec(ct::rim_spec{ct::rim_model::rimshot, 1.0, -i}, k_rate).error(),
+              invalid);
+    EXPECT_EQ(ct::clap_design<sample>::from_spec(ct::clap_spec{ct::clap_model::clap, 1.0, q}, k_rate).error(), invalid);
+    EXPECT_EQ(ct::cowbell_design<sample>::from_spec(ct::cowbell_spec{1.0, i}, k_rate).error(), invalid);
+    EXPECT_EQ(ct::hat_design<sample>::from_spec(ct::hat_spec{0.5, 1.0, q}, k_rate).error(), invalid);
+    EXPECT_EQ(ct::cymbal_design<sample>::from_spec(ct::cymbal_spec{0.5, 0.5, 1.0, 1.0, q}, k_rate).error(), invalid);
+    EXPECT_EQ(ct::kick_design<sample>::from_spec({}, q).error(), invalid);
+    EXPECT_EQ(ct::kick_design<sample>::from_spec({}, 0.0).error(), range);
+    EXPECT_EQ(ct::hat_design<sample>::from_spec({}, -48000.0).error(), range);
 
     ct::voice<ct::snare<sample>> v;
     EXPECT_EQ(v.prepare(0.0).error(), range);

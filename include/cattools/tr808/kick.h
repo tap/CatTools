@@ -78,7 +78,7 @@ namespace tr808 {
 
         /// The design of `spec` at `rate`, or `invalid_argument` where a number is not finite,
         /// `out_of_range` where the rate is not above 0. Values are held to their ranges.
-        static catenae::expected<kick_design, catenae::status> make(const kick_spec& spec, double rate) noexcept;
+        static catenae::expected<kick_design, catenae::status> from_spec(const kick_spec& spec, double rate) noexcept;
     };
 
 
@@ -111,8 +111,8 @@ namespace tr808 {
         : m_design(design) {}
 
         /// The drum of `spec` at `rate`, or the designer's status. Outside the audio path.
-        static catenae::expected<kick, catenae::status> make(const kick_spec& spec, double rate) noexcept {
-            const auto design = design_type::make(spec, rate);
+        static catenae::expected<kick, catenae::status> from_spec(const kick_spec& spec, double rate) noexcept {
+            const auto design = design_type::from_spec(spec, rate);
             if (!design) {
                 return catenae::unexpected<catenae::status>(design.error());
             }
@@ -195,8 +195,8 @@ namespace tr808 {
 
 
     template <typename S>
-    catenae::expected<kick_design<S>, catenae::status> kick_design<S>::make(const kick_spec& spec,
-                                                                            double           rate) noexcept {
+    catenae::expected<kick_design<S>, catenae::status> kick_design<S>::from_spec(const kick_spec& spec,
+                                                                                 double           rate) noexcept {
         if (!all_finite(spec.decay, spec.tone, spec.level, spec.tuning, spec.pulse, spec.sigh, spec.attack, rate)) {
             return catenae::unexpected<catenae::status>(catenae::status::invalid_argument);
         }
@@ -215,16 +215,16 @@ namespace tr808 {
         const S pulse  = std::clamp(static_cast<S>(spec.pulse), S(0.05), S(50));
 
         kick_design d{};
-        d.bt           = bridged_t<S>::make(c41, c42, r167, r161, r170, r165 + r166, fs, S(1) / tuning);
-        d.shaper       = first_order<S>::make(r162 * r163 * c40, r162, r162 * r163 * c40, r162 + r163, fs);
-        d.retrig       = first_order<S>::make(r161 * c39, S(0), r161 * c39, S(1), fs);
-        d.coupling     = first_order<S>::make(r177 * c49, S(0), r176 * c49, S(1), fs);
+        d.bt           = bridged_t<S>::build(c41, c42, r167, r161, r170, r165 + r166, fs, S(1) / tuning);
+        d.shaper       = first_order<S>::build(r162 * r163 * c40, r162, r162 * r163 * c40, r162 + r163, fs);
+        d.retrig       = first_order<S>::build(r161 * c39, S(0), r161 * c39, S(1), fs);
+        d.coupling     = first_order<S>::build(r177 * c49, S(0), r176 * c49, S(1), fs);
         const S vr6k   = decay * vr6;
-        d.feedback     = first_order<S>::make(-r169 * vr6k * c43, -r169, r164 * (r169 + vr6k) * c43, r164, fs);
+        d.feedback     = first_order<S>::build(-r169 * vr6k * c43, -r169, r164 * (r169 + vr6k) * c43, r164, fs);
         const S l      = S(1) - tone;
         const S vr5t   = l * vr5;
         const S req    = r171 + (r172 * vr5t) / (r172 + vr5t);
-        d.tone         = first_order<S>::make(S(0), S(1), req * c45, S(1), fs);
+        d.tone         = first_order<S>::build(S(0), S(1), req * c45, S(1), fs);
         d.env_rise     = S(1) - std::exp(S(-1) / (S(50e-6) * fs));
         d.env_fall     = S(1) - std::exp(S(-1) / (S(1.1e-3) * fs));
         d.level        = std::clamp(static_cast<S>(spec.level), S(0), S(1));

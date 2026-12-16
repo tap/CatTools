@@ -51,13 +51,13 @@ namespace {
             in[2 * n]        = static_cast<float>(s.note);
             in[2 * n + 1]    = held ? static_cast<float>(s.gate) : 0.0f;
         }
-        auto                          stage = *cattools::tb303<float>::make(at(0.0), k_rate);
+        auto                          stage = *cattools::tb303<float>::from_spec(at(0.0), k_rate);
         cattools::tb303<float>::state st{};
         stage.reset(st);
         std::vector<float>    out(frames);
         catenae::no_workspace none{};
         for (std::size_t from = 0; from < frames; from += 64) {
-            stage.set_design(*cattools::tb303_design<float>::make(
+            stage.set_design(*cattools::tb303_design<float>::from_spec(
                 at(static_cast<double>(from) / static_cast<double>(frames)), k_rate));
             static_cast<void>(stage.run(st, none, catenae::span<const float>(in.data() + 2 * from, 128),
                                         catenae::span<float>(out.data() + from, 64)));
@@ -88,14 +88,14 @@ namespace {
     /// `x` through a filter of `Stage`, its spec `at(fraction)` every 64 frames, ramped.
     template <typename Stage, typename At>
     std::vector<float> swept(const std::vector<float>& x, At at) {
-        auto                  stage = *Stage::make(at(0.0), k_rate);
+        auto                  stage = *Stage::from_spec(at(0.0), k_rate);
         typename Stage::state st{};
         stage.reset(st);
         std::vector<float>    out(x.size());
         catenae::no_workspace none{};
         for (std::size_t from = 0; from + 64 <= x.size(); from += 64) {
             stage.set_design(
-                *Stage::design_type::make(at(static_cast<double>(from) / static_cast<double>(x.size())), k_rate));
+                *Stage::design_type::from_spec(at(static_cast<double>(from) / static_cast<double>(x.size())), k_rate));
             static_cast<void>(stage.run(st, none, catenae::span<const float>(x.data() + from, 64),
                                         catenae::span<float>(out.data() + from, 64)));
         }

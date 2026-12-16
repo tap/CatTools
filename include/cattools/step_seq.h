@@ -260,8 +260,8 @@ struct trigger_row_design {
 
     /// The design of `spec` at `rate`, or `invalid_argument` where a number is not finite and
     /// `out_of_range` where the rate is not above 0. Values are held to their ranges.
-    static catenae::expected<trigger_row_design, catenae::status> make(const trigger_row_spec& spec,
-                                                                       double                  rate) noexcept {
+    static catenae::expected<trigger_row_design, catenae::status> from_spec(const trigger_row_spec& spec,
+                                                                            double                  rate) noexcept {
         if (!(std::isfinite(spec.swing) && std::isfinite(spec.pulse) && std::isfinite(rate))) {
             return catenae::unexpected<catenae::status>(catenae::status::invalid_argument);
         }
@@ -319,9 +319,9 @@ class trigger_row_stage : public catenae::one_to_one {
 
     /// The row of `spec` at `rate`, its design written into `storage`, which the stage views; or
     /// the designer's status. Outside the audio path.
-    static catenae::expected<trigger_row_stage, catenae::status> make(const trigger_row_spec& spec, double rate,
-                                                                      design_type& storage) noexcept {
-        const auto design = design_type::make(spec, rate);
+    static catenae::expected<trigger_row_stage, catenae::status> from_spec(const trigger_row_spec& spec, double rate,
+                                                                           design_type& storage) noexcept {
+        const auto design = design_type::from_spec(spec, rate);
         if (!design) {
             return catenae::unexpected<catenae::status>(design.error());
         }
@@ -429,7 +429,8 @@ struct note_row_design {
 
     /// The design of `spec` at `rate`, or `invalid_argument` where a number is not finite and
     /// `out_of_range` where the rate is not above 0. Values are held to their ranges.
-    static catenae::expected<note_row_design, catenae::status> make(const note_row_spec& spec, double rate) noexcept {
+    static catenae::expected<note_row_design, catenae::status> from_spec(const note_row_spec& spec,
+                                                                         double               rate) noexcept {
         if (!(std::isfinite(spec.swing) && std::isfinite(spec.transpose) && std::isfinite(rate))) {
             return catenae::unexpected<catenae::status>(catenae::status::invalid_argument);
         }
@@ -486,9 +487,9 @@ class note_row_stage : public catenae::one_to_one {
 
     /// The row of `spec` at `rate`, its design written into `storage`, which the stage views; or
     /// the designer's status. Outside the audio path.
-    static catenae::expected<note_row_stage, catenae::status> make(const note_row_spec& spec, double rate,
-                                                                   design_type& storage) noexcept {
-        const auto design = design_type::make(spec, rate);
+    static catenae::expected<note_row_stage, catenae::status> from_spec(const note_row_spec& spec, double rate,
+                                                                        design_type& storage) noexcept {
+        const auto design = design_type::from_spec(spec, rate);
         if (!design) {
             return catenae::unexpected<catenae::status>(design.error());
         }
