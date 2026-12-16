@@ -264,14 +264,16 @@ voicings, its fixed filter swept by hand and its driven circuit, then held chord
 808's kick, snare and hat through its key, and a melody on tap.ondes~, its
 ribbon gliding under a vibrato, alone and then through tap.metallique~ and tap.palme~, and eight
 bars of tap.808.seq~'s kick, snare and clap rows and tap.303.seq~'s line into the TB-303 voice, swung
-from the fifth bar, a second line recalled there and transposed from the seventh; in `float`
+from the fifth bar, a second line recalled there and transposed from the seventh, and tap.vco~'s
+four shapes, its morph swept, its pulse's width swept, a melody on its pitch control on an imperfect
+unit with drift and a vibrato fading in, a hard-sync sweep and an FM swell; in `float`
 at 48 kHz, each file scaled to a peak of -1 dBFS. `build/tools/cattools_render_tr808 samples`,
 `build/tools/cattools_render_acid samples`, `build/tools/cattools_render_drive samples`,
 `build/tools/cattools_render_spectral samples`, `build/tools/cattools_render_envelopes samples`,
-`build/tools/cattools_render_autowah samples`, `build/tools/cattools_render_ondes samples` and
-`build/tools/cattools_render_step_seq samples` write them again (`tools/render_tr808.cpp`, `tools/render_acid.cpp`, `tools/render_drive.cpp`,
+`build/tools/cattools_render_autowah samples`, `build/tools/cattools_render_ondes samples`,
+`build/tools/cattools_render_step_seq samples` and `build/tools/cattools_render_vco samples` write them again (`tools/render_tr808.cpp`, `tools/render_acid.cpp`, `tools/render_drive.cpp`,
 `tools/render_spectral.cpp`, `tools/render_envelopes.cpp`, `tools/render_autowah.cpp`,
-`tools/render_ondes.cpp`, `tools/render_step_seq.cpp`).
+`tools/render_ondes.cpp`, `tools/render_step_seq.cpp`, `tools/render_vco.cpp`).
 
 CatTools is a library written on catenae as catenae offers one (its `docs/contracts/outside.md`):
 its names stand in an inline namespace that catenae's check level names, `cattools::boundary` or
