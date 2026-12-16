@@ -23,7 +23,7 @@ through a catenae `mailbox`, and `process()` on one audio thread.
   shows what that costs in `float`. Coefficients are made between calls, in the stage's type.
 - **Compared with TapTools.** Each object runs beside the kernel it replaces in `compare/`
   (`svf.cpp`, `tr808.cpp`, `ladders.cpp`, `tb303.cpp`, `distortions.cpp`, `spectral.cpp`,
-  `envelopes.cpp`, `autowah.cpp`, `ondes.cpp`, `step_seq.cpp`, run by `compare_with_taptools.cpp`); a `double`
+  `envelopes.cpp`, `autowah.cpp`, `ondes.cpp`, `step_seq.cpp`, `vco.cpp`, run by `compare_with_taptools.cpp`); a `double`
   object's distance is gated, a `float` one's printed. Where it differs on purpose (a ramp's
   law, a range catenae holds), the header says so.
 - **catenae's controls for a value at signal rate.** A control is catenae's (D61,
@@ -31,7 +31,9 @@ through a catenae `mailbox`, and `process()` on one audio thread.
   with `cutoff` a `signal`, is catenae's `svf` with `svf_control::frequency`; the ladders', the
   diode's and the driven svf's cutoffs are `unit::frequency` where their `Signal` argument is set;
   tap.touche~'s position is `unit::level` there too; and tap.ondes~ is a catenae generator, its
-  ribbon `unit::octaves` and, with `Signal`, its key `unit::level`. A host (`host.h`) gives a
+  ribbon `unit::octaves` and, with `Signal`, its key `unit::level`; tap.vco~ is a generator over
+  catenae's `oscillator`, its pitch `unit::octaves`, its FM `unit::frequency` and its sync
+  `unit::phase`, each where its `vco_control` asks. A host (`host.h`) gives a
   control a value a frame in its own units (a frequency in Hz, octaves as a MIDI note), or none for
   the held form, which carries on at the last frame's value or the design's, and a new design's
   value takes over from it. A side input is catenae's key (`key_port`): tap.autowah~'s, with

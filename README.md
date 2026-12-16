@@ -30,6 +30,7 @@ at compile time (an order, a mode).
 | tap.nr~ | `cattools/nr.h` | `stft`, `istft` and `steady`, a stage of spectra between them | the spectral gate: threshold, slope, the FFT size (16 to 8,192, chosen by type) | sizes above 8,192 |
 | tap.spectra~ | `cattools/spectra.h` | `stft`, `istft` and `steady`, a stage of spectra between them | the remap of bins: remap, the FFT size (16 to 8,192) | sizes above 8,192 |
 | tap.vocoder~ | `cattools/vocoder.h` | a stage of its own over catenae's `biquad` | the 24-band channel vocoder: Q, response, gain, sibilance and its seed, mix | |
+| tap.vco~ | `cattools/vco.h` | a generator over catenae's `oscillator`, one for each shape | the analog oscillator: sine, triangle, saw and pulse and the morph between neighbours, width, gain, the pitch's drift, detune, jitter, keyboard track, vibrato with its rate and delay, bend, the unit's tolerances by seed, imperfection, smoothing; the pitch a signal, catenae's control of octaves, the FM a signal, its control of frequency, and hard sync its control of phase | the triangle's skew, which catenae's triangle does not have; presets and their morph |
 | tap.adsr~ | `cattools/adsr.h` | a stage of its own | the envelope: the analog curve and Jamoma's hybrid, linear and exponential, attack, decay, sustain, release, the threshold, the velocity's sensitivity; a gate a channel | the `trigger` attribute, which is the host's: it gives a gate of 1 or 0 |
 | tap.vca~ | `cattools/vca.h` | a stage of its own | the clean, warm and swing circuits, drive, bias, the warm stage's coupling; the gain a signal, catenae's control of level | the `gain` attribute, which is the host's: it gives the gain as that control |
 | tap.autowah~ | `cattools/autowah.h` | a stage of its own | the envelope filter: sensitivity (off at -60 dB, a fixed filter), attack, decay, bias, a signed range, resonance, the low-pass and band-pass nodes, the full- and half-wave rectifiers, drive into the driven circuit at twice the rate, gain, mix; the key catenae's key and the envelope as channels | presets and their morph (the four factory voicings are `autowah_factory`) |
@@ -98,6 +99,13 @@ octaves, which the host takes as a MIDI note, and its key the design's or a cont
 each its own stage after the voice: the palme's twelve loops are in its state, sized by its type
 for rates up to a template argument (192 kHz), and neither falls silent, as TapTools' do not, the
 flush below 1e-15 holding a resonator in a cycle far below the practical tail's floor.
+tap.vco~ is a catenae generator over catenae's `oscillator`: the four shapes are four oscillators
+on one phase, the morph a crossfade of the two beside it, each edge band-limited by catenae's kernel,
+and TapTools' pitch (its drift, jitter, vibrato and tolerances in TapTools' order and from its
+stream) gives each frame's frequency. Its pitch is catenae's control of octaves, which the host takes
+as a MIDI note, its FM a control of frequency in Hz, and its sync a control of phase, restarting the
+shapes where the source rises through 0. catenae's triangle is exact where TapTools' is a leaky
+integral, and has no skew.
 tap.808.seq~ and tap.303.seq~ are stages of their own over a phase, a cycle of the pattern from 0
 to 1, so rows driven by one phase stay together. A pattern of 64 steps is past catenae's 512 bytes
 for a configuration, so the stage views its design (`design_view`, as the vocoder's bands are
@@ -196,6 +204,12 @@ the cycle, the step or at once, the swing, the pulse and the transpose moved and
 `double` row TapTools' bit for bit; the `float` drum row, clocked by the phase rounded to `float`,
 enters some steps a frame apart from TapTools' and stands within 2.0e-8 allowing for a frame, and
 the `float` bass line, allowing for a frame, within 0.
+And 39 of tap.vco~ (each shape, a pulse at 30 %, a morph, detune, bend and track, drift and
+jitter, a vibrato fading in, FM and the pitch a signal, at the three rates, its output read a frame
+later): the `double` voice within 2.6e-3 of TapTools', the distance growing from catenae's phase,
+a 32-bit word, against TapTools' `double` over 24,000 frames; the triangle, sync and imperfection
+are printed, catenae's triangle exact, its sync two-sided and its imperfection a shaper where
+TapTools' differ, and the `float` voice within 0.25, its vibrato's phase drifting at the edges.
 `build/compare/cattools_compare` prints every scenario.
 
 ## Using it

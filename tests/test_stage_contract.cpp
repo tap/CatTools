@@ -38,6 +38,7 @@
 #include "cattools/tr808.h"
 #include "cattools/triode.h"
 #include "cattools/vca.h"
+#include "cattools/vco.h"
 #include "cattools/vocoder.h"
 
 namespace {
@@ -364,4 +365,94 @@ namespace {
 TEST(stage_contract, TheEnvelopeFilterWithAKeyMeetsCatenaesContract) {
     the_envelope_key_meets_the_contract<float>();
     the_envelope_key_meets_the_contract<double>();
+}
+
+
+namespace {
+
+    /// A spec that moves every part of the voice: a morph between two shapes, the drift, the
+    /// jitter, a vibrato fading in, the tracking error and the imperfection.
+    cattools::vco_spec busy_vco() {
+        cattools::vco_spec spec;
+        spec.shape         = 1.5;
+        spec.drift         = 30.0;
+        spec.jitter        = 8.0;
+        spec.vibrato       = 40.0;
+        spec.vibrato_delay = 5.0;
+        spec.track         = 4.0;
+        spec.imperfect     = 0.6;
+        return spec.with_rate_hz(k_rate);
+    }
+
+
+    /// A pitch sweeping 60 Hz to 2.4 kHz, in octaves about Nyquist.
+    template <typename S>
+    S moving_pitch(std::size_t i) {
+        const double hz = 60.0 * std::exp2(2.66 - 2.66 * std::cos(0.004 * static_cast<double>(i)));
+        return static_cast<S>(std::log2(hz * 2.0 / k_rate));
+    }
+
+
+    /// An FM of 0 to 900 Hz each way, through zero, as a fraction of Nyquist.
+    template <typename S>
+    S moving_fm(std::size_t i) {
+        return static_cast<S>(900.0 * std::sin(0.013 * static_cast<double>(i)) * 2.0 / k_rate);
+    }
+
+
+    /// A sync source's phase, a saw of 97 frames from -1 to 1.
+    template <typename S>
+    S moving_source(std::size_t i) {
+        return static_cast<S>(-1.0 + 2.0 * static_cast<double>(i % 97) / 97.0);
+    }
+
+
+    /// An FM held as the voice holds it: not a number as 0.
+    template <typename S>
+    S held_fm(S c) {
+        return cattools::detail::differs(c, c) ? S(0) : c;
+    }
+
+
+    /// tap.vco~, a generator, in an emit: free, and with all three controls.
+    template <typename S>
+    void the_vco_meets_the_contract() {
+        {
+            using voice_type = cattools::vco_voice<S, 2>;
+            static_assert(catenae::generator_traits<voice_type>::opted_in, "a generator");
+            static_assert(sizeof(voice_type) <= catenae::max_configuration_bytes, "within 512 bytes");
+            const auto stage = catenae::emit<2, voice_type>{*voice_type::from_spec(busy_vco())};
+            EXPECT_TRUE(catenae_test::reset_ignores_storage(stage, 1000));
+            EXPECT_TRUE(catenae_test::counts_are_exact(stage, 2000));
+            EXPECT_TRUE(catenae_test::arrival_numbers_hold(stage, true, 64));
+            EXPECT_TRUE(catenae_test::splitting_is_bit_exact(stage, 1500));
+        }
+        using all =
+            cattools::vco_voice<S, 1,
+                                cattools::vco_control::pitch | cattools::vco_control::fm | cattools::vco_control::sync>;
+        using stage_type = catenae::emit<1, all>;
+        static_assert(sizeof(all) <= catenae::max_configuration_bytes, "within 512 bytes");
+        const auto voice = *all::from_spec(busy_vco());
+        const auto stage = stage_type{voice};
+        const auto sig   = catenae_test::signals(&moving_pitch<S>, &moving_fm<S>, &moving_source<S>);
+        EXPECT_TRUE(catenae_test::reset_ignores_storage(stage, 1000, sig));
+        EXPECT_TRUE(catenae_test::counts_are_exact(stage, 2000, sig));
+        EXPECT_TRUE(catenae_test::arrival_numbers_hold(stage, true, 64, sig));
+        EXPECT_TRUE(catenae_test::splitting_is_bit_exact(stage, 1500, sig));
+        const S rest = voice.design().rest;
+        EXPECT_TRUE(catenae_test::held_is_run_repeating(stage, sig,
+                                                        catenae_test::signals([rest](std::size_t) { return rest; },
+                                                                              [](std::size_t) { return S(0); },
+                                                                              [](std::size_t) { return S(0); })));
+        EXPECT_TRUE(catenae_test::wild_control_is_clamped(
+            stage, catenae_test::signals(&wild<S, &moving_pitch<S>>, &wild<S, &moving_fm<S>>, &moving_source<S>),
+            std::make_tuple(&held_ribbon<S>, &held_fm<S>, [](S c) { return c; })));
+    }
+
+} // namespace
+
+
+TEST(stage_contract, TheVcoAGeneratorOnCatenaesOscillatorMeetsCatenaesContractInAnEmit) {
+    the_vco_meets_the_contract<float>();
+    the_vco_meets_the_contract<double>();
 }
