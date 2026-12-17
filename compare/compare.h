@@ -78,6 +78,9 @@ namespace cattools_compare {
     /// tap.vco~'s scenarios; the count failing.
     int compare_vco();
 
+    /// tap.stammer~'s and tap.scrub~'s scenarios; the count failing.
+    int compare_buffers();
+
 } // namespace cattools_compare
 
 #endif // CATTOOLS_COMPARE_COMPARE_H

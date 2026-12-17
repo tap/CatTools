@@ -41,6 +41,8 @@ at compile time (an order, a mode).
 | tap.palme~ | `cattools/diffuseur.h` | a stage of its own | the string diffuseur: the same transducer, twelve sympathetic strings chromatic or harmonic, root, decay, damping, detune, the mix, level; loops sized by the type for rates up to 192 kHz | |
 | tap.808.seq~ | `cattools/step_seq.h` | a stage of its own | the drum row over a phase: up to 64 steps of velocity, swing, the pulse's length, mute, a pattern taking over now, at the next step or at step 0, the sixteen slots on the control thread (`seq_slots`) | its own clock: a phase drives it, as phasor~ does in Max |
 | tap.303.seq~ | `cattools/step_seq.h` | a stage of its own | the bass line over a phase: up to 64 steps of pitch, gate, accent and slide into the TB-303 voice's pitch and gate, swing, transpose, mute, the same takeovers and slots | its own clock, as tap.808.seq~ |
+| tap.stammer~ | `cattools/stammer.h` | a stage of its own over a catenae backing | the stutter: a grid of steps, the density that fires a point, divisions, repeats, reverse, a jump back, each repeat's fade, the seed, the input recorded and the mix ramped; the history the caller's storage | |
+| tap.scrub~ | `cattools/scrub.h` | a stage of its own over a catenae backing | the granular playhead: position, pitch, drift, freeze, the grain's size, overlap, spray and its seed, mix, level, each ramped; the history the caller's storage | the position and the pitch as signals: the position waits on catenae's `unit::frames`, the pitch on a unit for a transposition (tap/catenae#133) |
 | tap.convolve~ | | | | all of it: a partitioned convolution and an impulse response loaded at run time, which catenae does not have (its `fft_fir` is one partition; tap/catenae#131) |
 
 The TR-808's voices are not in catenae: each is a catenae stage written here (`tr808/voice_stage.h`),
@@ -110,6 +112,14 @@ tap.808.seq~ and tap.303.seq~ are stages of their own over a phase, a cycle of t
 to 1, so rows driven by one phase stay together. A pattern of 64 steps is past catenae's 512 bytes
 for a configuration, so the stage views its design (`design_view`, as the vocoder's bands are
 viewed), and the host keeps the copy it views on the audio side.
+tap.stammer~ and tap.scrub~ record their input into storage the caller supplies, a catenae backing:
+`host::backing_size(spec)` values, given to `prepare()`, which the stage's state views. A new spec
+that needs another size (a longer history, a new rate) is refused, and the host is prepared again
+over new storage. tap.stammer~ fires on a grid, each fire a slice of the newest material repeated
+forward or backward under a quarter-sine fade, from TapTools' xorshift64* stream in its order of
+draws; tap.scrub~ reads its history with up to four grains under a Hann window, Hermite
+interpolated, the head wrapped back within a wander of three grains as TapTools wraps it. Its
+`float` playhead is a Q32.32 count of frames, so a slow drift moves it as it moves the `double` one.
 
 ## Build and test
 
@@ -210,6 +220,13 @@ later): the `double` voice within 2.6e-3 of TapTools', the distance growing from
 a 32-bit word, against TapTools' `double` over 24,000 frames; the triangle, sync and imperfection
 are printed, catenae's triangle exact, its sync two-sided and its imperfection a shaper where
 TapTools' differ, and the `float` voice within 0.25, its vibrato's phase drifting at the edges.
+And 24 of tap.stammer~ (its defaults, a busy grid, a jump back, the mix and input with no fade, a
+short history, every setting moved halfway, a new seed and a density of 0, at the three rates; 38
+to 100 % of the frames sliced) and 36 of tap.scrub~ (its defaults, a position, a fifth up, two
+octaves down four grains at once, spray, drift each way, freeze, one grain, the mix and level, every
+setting moved halfway and a short history): each `double` object TapTools' bit for bit, the `float`
+stutter within 4.8e-6 and the `float` scrub within 4.4e-2, where a grain's start computed in
+`float` falls a fraction of a frame from TapTools'.
 `build/compare/cattools_compare` prints every scenario.
 
 ## Using it
@@ -266,14 +283,17 @@ ribbon gliding under a vibrato, alone and then through tap.metallique~ and tap.p
 bars of tap.808.seq~'s kick, snare and clap rows and tap.303.seq~'s line into the TB-303 voice, swung
 from the fifth bar, a second line recalled there and transposed from the seventh, and tap.vco~'s
 four shapes, its morph swept, its pulse's width swept, a melody on its pitch control on an imperfect
-unit with drift and a vibrato fading in, a hard-sync sweep and an FM swell; in `float`
+unit with drift and a vibrato fading in, a hard-sync sweep and an FM swell, and the TR-808's beat under plucked sixteenths through
+tap.stammer~ on two grids and through tap.scrub~ an octave up and down, frozen, drifting back and a
+fifth up with spray; in `float`
 at 48 kHz, each file scaled to a peak of -1 dBFS. `build/tools/cattools_render_tr808 samples`,
 `build/tools/cattools_render_acid samples`, `build/tools/cattools_render_drive samples`,
 `build/tools/cattools_render_spectral samples`, `build/tools/cattools_render_envelopes samples`,
 `build/tools/cattools_render_autowah samples`, `build/tools/cattools_render_ondes samples`,
-`build/tools/cattools_render_step_seq samples` and `build/tools/cattools_render_vco samples` write them again (`tools/render_tr808.cpp`, `tools/render_acid.cpp`, `tools/render_drive.cpp`,
+`build/tools/cattools_render_step_seq samples`, `build/tools/cattools_render_vco samples` and
+`build/tools/cattools_render_tape samples` write them again (`tools/render_tr808.cpp`, `tools/render_acid.cpp`, `tools/render_drive.cpp`,
 `tools/render_spectral.cpp`, `tools/render_envelopes.cpp`, `tools/render_autowah.cpp`,
-`tools/render_ondes.cpp`, `tools/render_step_seq.cpp`, `tools/render_vco.cpp`).
+`tools/render_ondes.cpp`, `tools/render_step_seq.cpp`, `tools/render_vco.cpp`, `tools/render_tape.cpp`).
 
 CatTools is a library written on catenae as catenae offers one (its `docs/contracts/outside.md`):
 its names stand in an inline namespace that catenae's check level names, `cattools::boundary` or

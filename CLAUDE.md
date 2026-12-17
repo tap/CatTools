@@ -25,7 +25,7 @@ through a catenae `mailbox`, and `process()` on one audio thread.
   shows what that costs in `float`. Coefficients are made between calls, in the stage's type.
 - **Compared with TapTools.** Each object runs beside the kernel it replaces in `compare/`
   (`svf.cpp`, `tr808.cpp`, `ladders.cpp`, `tb303.cpp`, `distortions.cpp`, `spectral.cpp`,
-  `envelopes.cpp`, `autowah.cpp`, `ondes.cpp`, `step_seq.cpp`, `vco.cpp`, run by `compare_with_taptools.cpp`); a `double`
+  `envelopes.cpp`, `autowah.cpp`, `ondes.cpp`, `step_seq.cpp`, `vco.cpp`, `buffers.cpp`, run by `compare_with_taptools.cpp`); a `double`
   object's distance is gated, a `float` one's printed. Where it differs on purpose (a ramp's
   law, a range catenae holds), the header says so.
 - **catenae's controls for a value at signal rate.** A control is catenae's (D61,
@@ -40,14 +40,19 @@ through a catenae `mailbox`, and `process()` on one audio thread.
   the held form, which carries on at the last frame's value or the design's, and a new design's
   value takes over from it. A side input is catenae's key (`key_port`): tap.autowah~'s, with
   `Keyed`, which a host takes after the output and reads silent where none is given.
-- **Not yet decided in catenae, so not worked around here:** events (trial T1) and storage the
-  caller supplies for a long state (T5). An object that needs one states it under "Not ported".
-  The TR-808 voices' `trigger()` and the TB-303's messages are not T1: they apply before the next
-  buffer, as a Max message does, and a note at a frame within a buffer is the input signal's
-  edge; a frame-accurate event without a signal waits on T1.
+- **Not yet decided in catenae, so not worked around here:** events (trial T1). An object that
+  needs them states it under "Not ported". The TR-808 voices' `trigger()` and the TB-303's
+  messages are not T1: they apply before the next buffer, as a Max message does, and a note at a
+  frame within a buffer is the input signal's edge; a frame-accurate event without a signal waits
+  on T1.
+- **Storage the caller supplies is catenae's backing** (its D67, which decided trial T5): a stage
+  over a long history (tap.stammer~'s, tap.scrub~'s) declares `backing_value` and
+  `backing_size()` and is reset over the caller's span. `host` takes that storage in `prepare()`,
+  at least `backing_size(spec)` values, and refuses (`status::size_mismatch`) a spec that needs
+  another size; the host is prepared again over new storage.
 - **Bit for bit in `double`.** Where an object ports a kernel of its own (the 808 voices, the
   ladders, the TB-303, the driven svf, the envelope, the amplifier, the envelope filter, the
-  intensity key, the triode, the voice, the diffuseurs and the step sequencers), its `double` expressions are
+  intensity key, the triode, the voice, the diffuseurs, the step sequencers, the stutter and the playhead), its `double` expressions are
   TapTools', in their order, and the comparison finds no distance; the overdrive and the fuzz stand within 1e-14,
   where catenae's cookbook rounds the sections' coefficients apart from TapTools', and the
   spectral objects within 1e-14, their transforms catenae's. A value a control carries in

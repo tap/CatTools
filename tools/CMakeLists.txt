@@ -2,9 +2,9 @@
 #
 # The render tools: the TR-808 voices, the TB-303 voice and the ladders, the distortions, the
 # spectral objects, the envelope driving the amplifier, the envelope filter, the Ondes Martenot
-# through its diffuseurs, the step sequencers and the oscillator, to WAV files, `samples/`'s
+# through its diffuseurs, the step sequencers, the oscillator, and the stutter and the scrub, to WAV files, `samples/`'s
 # source. Run by CTest into the build tree, so they are built and run on every leg.
-foreach(_tool tr808 acid drive spectral envelopes autowah ondes step_seq vco)
+foreach(_tool tr808 acid drive spectral envelopes autowah ondes step_seq vco tape)
     add_executable(cattools_render_${_tool} render_${_tool}.cpp "${PROJECT_SOURCE_DIR}/tests/support/flush_to_zero.cpp")
     target_include_directories(cattools_render_${_tool} PRIVATE "${PROJECT_SOURCE_DIR}/tests")
     target_link_libraries(cattools_render_${_tool} PRIVATE cattools::cattools catenae::trap_handler cattools_strict)
@@ -22,6 +22,7 @@ add_test(NAME tools.RenderAutowah COMMAND cattools_render_autowah "${CMAKE_CURRE
 add_test(NAME tools.RenderOndes COMMAND cattools_render_ondes "${CMAKE_CURRENT_BINARY_DIR}")
 add_test(NAME tools.RenderStepSeq COMMAND cattools_render_step_seq "${CMAKE_CURRENT_BINARY_DIR}")
 add_test(NAME tools.RenderVco COMMAND cattools_render_vco "${CMAKE_CURRENT_BINARY_DIR}")
+add_test(NAME tools.RenderTape COMMAND cattools_render_tape "${CMAKE_CURRENT_BINARY_DIR}")
 
 # The oversamplers' low-passes are constants this generator writes from catenae's designer; the
 # check fails when the committed header is not what it writes now. As catenae's own generators, it

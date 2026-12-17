@@ -18,13 +18,21 @@
 /// `process()` takes its output and its controls alone. The rate the conversions use crosses with
 /// the design, so the audio thread reads nothing the control thread writes.
 ///
+/// A stage whose state views storage the caller supplies (a catenae backing) is prepared with that
+/// storage, at least `backing_size(spec)` values, which the host binds and the stage's reset
+/// empties; a clear empties it again. Its size is the first spec's, so a later spec whose design
+/// would need another (a longer history, a new rate) is refused: the caller prepares again, with
+/// the audio stopped, with storage of the new size.
+///
 /// | Contract |                                                                                   |
 /// |----------|-----------------------------------------------------------------------------------|
 /// | Threads  | `prepare()` with the audio stopped; `set()` and `clear()` on one control thread;    |
 /// |          | `process()` on one audio thread                                                     |
 /// | Controls | Hz for a frequency, a MIDI note for octaves, otherwise the stage's own unit          |
 /// | Key      | the stage's `key_port`, after the output and before the controls; silent if none    |
-/// | Refused  | what the stage's designer refuses, and nothing is posted                            |
+/// | Backing  | the caller's, given to `prepare()`, at least `backing_size(spec)` values            |
+/// | Refused  | what the stage's designer refuses, and nothing is posted; a spec needing another    |
+/// |          | backing size (`status::size_mismatch`)                                              |
 //
 // Copyright 2026 Timothy Place
 
@@ -110,6 +118,17 @@ namespace detail {
 
 
     /// The channels of a stage's key, 0 where it has none.
+    /// A stage's backing value, where it takes a backing of its own; `void` where it takes none.
+    template <typename Stage, typename = void>
+    struct host_backing {
+        using type = void;
+    };
+
+    template <typename Stage>
+    struct host_backing<Stage, std::void_t<typename Stage::backing_value>> {
+        using type = typename Stage::backing_value;
+    };
+
     template <typename Stage, typename = void>
     struct host_key {
         static constexpr std::size_t k_channels = 0; ///< none
@@ -198,6 +217,19 @@ class host {
     /// Whether the stage takes a key.
     static constexpr bool takes_key = key_channels != 0;
 
+    /// What the caller's storage holds, where the stage takes a backing; `void` where it takes none.
+    using backing_value = typename detail::host_backing<Stage>::type;
+
+    /// Whether the stage's state views storage the caller supplies.
+    static constexpr bool takes_backing = !std::is_void<backing_value>::value;
+
+    /// The values of storage `spec`'s design needs, or 0 where the designer refuses it.
+    template <bool B = takes_backing, typename = std::enable_if_t<B>>
+    static std::size_t backing_size(const spec_type& spec) noexcept {
+        const auto design = design_type::from_spec(spec);
+        return design ? Stage(*design).backing_size() : 0;
+    }
+
     /// Not prepared: `process()` writes silence until `prepare()`.
     host() noexcept = default;
 
@@ -206,18 +238,18 @@ class host {
 
     /// The first spec, its rate with it, at rest; the spec, or why it was refused, in which case
     /// the object is not prepared. With the audio stopped.
+    template <bool B = takes_backing, typename = std::enable_if_t<!B>>
     catenae::expected<spec_type, status> prepare(const spec_type& first = {}) noexcept {
-        m_engine.reset();
-        m_box.reset();
-        const auto design = design_type::from_spec(first);
-        if (!design) {
-            return catenae::unexpected<status>(design.error());
-        }
-        m_engine.emplace(*design, first.rate_hz);
-        m_spec    = first;
-        m_design  = *design;
-        m_cleared = 0;
-        return first;
+        return prepared(first, {});
+    }
+
+    /// The same for a stage that takes a backing, bound to `storage`, at least
+    /// `backing_size(first)` values, which the host's stage views until the next `prepare()`; too
+    /// little is refused (`status::size_mismatch`).
+    template <typename V, bool B = takes_backing,
+              typename = std::enable_if_t<B && std::is_same<V, backing_value>::value>>
+    catenae::expected<spec_type, status> prepare(const spec_type& first, catenae::span<V> storage) noexcept {
+        return prepared(first, storage);
     }
 
     /// A new spec, from the next buffer; the spec, or why it was refused, in which case
@@ -230,6 +262,11 @@ class host {
         const auto design = design_type::from_spec(next);
         if (!design) {
             return catenae::unexpected<status>(design.error());
+        }
+        if constexpr (takes_backing) {
+            if (Stage(*design).backing_size() != m_backing.size()) {
+                return catenae::unexpected<status>(status::size_mismatch);
+            }
         }
         if (detail::differs(next.rate_hz, m_spec.rate_hz)) {
             ++m_cleared;
@@ -311,6 +348,29 @@ class host {
     }
 
   private:
+    using bound_type = catenae::span<std::conditional_t<takes_backing, backing_value, value_type>>;
+
+    catenae::expected<spec_type, status> prepared(const spec_type& first, bound_type storage) noexcept {
+        m_engine.reset();
+        m_box.reset();
+        const auto design = design_type::from_spec(first);
+        if (!design) {
+            return catenae::unexpected<status>(design.error());
+        }
+        if constexpr (takes_backing) {
+            const std::size_t size = Stage(*design).backing_size();
+            if (storage.size() < size) {
+                return catenae::unexpected<status>(status::size_mismatch);
+            }
+            m_backing = storage.first(size);
+        }
+        m_engine.emplace(*design, first.rate_hz, m_backing);
+        m_spec    = first;
+        m_design  = *design;
+        m_cleared = 0;
+        return first;
+    }
+
     // The frames every buffer holds, run with the controls.
     template <typename... V>
     std::size_t controlled(catenae::span<const value_type> in, catenae::span<value_type> out,
@@ -332,11 +392,22 @@ class host {
 
     /// The audio thread's side: the stage, its memory and the clears it has seen.
     struct engine {
-        engine(const design_type& design, double rate_hz) noexcept
+        engine(const design_type& design, double rate_hz, bound_type storage) noexcept
         : kept(design)
-        , stage(kept.keep(design)) {
-            stage.reset(st);
+        , stage(kept.keep(design))
+        , backing(storage) {
+            rest();
             at_rate(rate_hz);
+        }
+
+        // The stage at rest, its backing emptied where it takes one.
+        void rest() noexcept {
+            if constexpr (takes_backing) {
+                stage.reset(st, backing);
+            }
+            else {
+                stage.reset(st);
+            }
         }
 
         void apply(const host_setting<design_type>& s) noexcept {
@@ -346,7 +417,7 @@ class host {
             if (s.cleared != cleared) {
                 cleared = s.cleared;
                 stage.set_design(kept.keep(s.design));
-                stage.reset(st);
+                rest();
                 return;
             }
             stage.set_design(kept.keep(s.design));
@@ -441,6 +512,7 @@ class host {
         detail::kept_design<design_type, catenae::holds_view<Stage>::value> kept;
         Stage                                                               stage;
         typename Stage::state                                               st{};
+        bound_type                                                          backing;
         std::uint32_t                                                       cleared = 0;
         double                                                              rate    = 0.0;
         value_type                                                          to_frequency{};
@@ -466,6 +538,7 @@ class host {
     catenae::mailbox<host_setting<design_type>> m_box;
     spec_type                                   m_spec{};
     design_type                                 m_design{};
+    bound_type                                  m_backing{};
     std::uint32_t                               m_cleared = 0;
 };
 

@@ -30,7 +30,9 @@
 #include "cattools/nr.h"
 #include "cattools/ondes.h"
 #include "cattools/overdrive.h"
+#include "cattools/scrub.h"
 #include "cattools/spectra.h"
+#include "cattools/stammer.h"
 #include "cattools/step_seq.h"
 #include "cattools/svf_driven.h"
 #include "cattools/tb303.h"
@@ -57,7 +59,8 @@ namespace {
                    cattools::spectra_stage<S, 256>, cattools::vocoder_stage<S>, cattools::adsr_stage<S, 1>,
                    cattools::autowah_stage<S, 1, false, false>, cattools::autowah_stage<S, 2, false, true>,
                    cattools::touche_stage<S, 1, false>, cattools::triode_stage<S, 1>, cattools::metallique_stage<S, 2>,
-                   cattools::trigger_row_stage<S>, cattools::note_row_stage<S>,
+                   cattools::trigger_row_stage<S>, cattools::note_row_stage<S>, cattools::stammer_stage<S, 2>,
+                   cattools::scrub_stage<S, 2>,
                    // At 48 kHz: the harness holds two states on the stack at once.
                    cattools::palme_stage<S, 1, 48000>>;
 
