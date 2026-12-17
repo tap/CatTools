@@ -140,9 +140,12 @@ namespace {
         auto                  st    = std::make_unique<typename stage_type::state>();
         catenae::no_workspace none{};
         stage.reset(*st);
-        const std::vector<S> in(x.begin(), x.end());
-        std::vector<S>       y(in.size());
-        const std::size_t    half = in.size() / 2;
+        std::vector<S> in(x.size());
+        for (std::size_t i = 0; i < x.size(); ++i) {
+            in[i] = static_cast<S>(x[i]);
+        }
+        std::vector<S>    y(in.size());
+        const std::size_t half = in.size() / 2;
         for (std::size_t n = 0; n < in.size(); n += 120) { // 60 frames, which divide the half
             if (n == half) {
                 stage.set_design(*stage_type::design_type::from_spec(later));

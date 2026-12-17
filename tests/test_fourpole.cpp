@@ -71,9 +71,12 @@ namespace {
         typename stage_type::state st{};
         catenae::no_workspace      none{};
         stage.reset(st);
-        const std::vector<S> in(x.begin(), x.end());
-        std::vector<S>       y(in.size());
-        const std::size_t    half = in.size() / 2;
+        std::vector<S> in(x.size());
+        for (std::size_t i = 0; i < x.size(); ++i) {
+            in[i] = static_cast<S>(x[i]);
+        }
+        std::vector<S>    y(in.size());
+        const std::size_t half = in.size() / 2;
         stage.run(st, none, catenae::span<const S>(in.data(), half), catenae::span<S>(y.data(), half));
         stage.set_design(*stage_type::design_type::from_spec({later_hz, later_q, 0, k_rate}));
         stage.run(st, none, catenae::span<const S>(in.data() + half, half), catenae::span<S>(y.data() + half, half));
