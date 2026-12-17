@@ -12,12 +12,12 @@
 #include "compare.h"
 
 int main() {
-    const int failing = cattools_compare::compare_svf() + cattools_compare::compare_tr808()
-                        + cattools_compare::compare_ladders() + cattools_compare::compare_tb303()
-                        + cattools_compare::compare_distortions() + cattools_compare::compare_spectral()
-                        + cattools_compare::compare_envelopes() + cattools_compare::compare_autowah()
-                        + cattools_compare::compare_ondes() + cattools_compare::compare_step_seq()
-                        + cattools_compare::compare_vco() + cattools_compare::compare_buffers();
+    const int failing =
+        cattools_compare::compare_svf() + cattools_compare::compare_tr808() + cattools_compare::compare_ladders()
+        + cattools_compare::compare_tb303() + cattools_compare::compare_distortions()
+        + cattools_compare::compare_spectral() + cattools_compare::compare_envelopes()
+        + cattools_compare::compare_autowah() + cattools_compare::compare_ondes() + cattools_compare::compare_step_seq()
+        + cattools_compare::compare_vco() + cattools_compare::compare_buffers() + cattools_compare::compare_tapes();
     std::printf("CATTOOLS_COMPARE scenarios_failing=%d\n", failing);
     return failing == 0 ? 0 : 1;
 }

@@ -43,6 +43,8 @@ at compile time (an order, a mode).
 | tap.303.seq~ | `cattools/step_seq.h` | a stage of its own | the bass line over a phase: up to 64 steps of pitch, gate, accent and slide into the TB-303 voice's pitch and gate, swing, transpose, mute, the same takeovers and slots | its own clock, as tap.808.seq~ |
 | tap.stammer~ | `cattools/stammer.h` | a stage of its own over a catenae backing | the stutter: a grid of steps, the density that fires a point, divisions, repeats, reverse, a jump back, each repeat's fade, the seed, the input recorded and the mix ramped; the history the caller's storage | |
 | tap.scrub~ | `cattools/scrub.h` | a stage of its own over a catenae backing | the granular playhead: position, pitch, drift, freeze, the grain's size, overlap, spray and its seed, mix, level, each ramped; the history the caller's storage | the position and the pitch as signals: the position waits on catenae's `unit::frames`, the pitch on a unit for a transposition (tap/catenae#133) |
+| tap.airport~ | `cattools/airport.h` | a stage of its own over a catenae backing | the loop bank: up to eight free-running loops, `loops` of them heard, each with its length (a splice), level, equal-power pan, darken and record gate; smoothing; the tape the caller's storage; `composite_period_seconds()` | the `phase` report, a value the audio thread would post back, which the host does not carry |
+| tap.reel~ | `cattools/airport.h` | the same stage, one lane | one free-running loop: length, level, pan, darken, record; the tape the caller's storage | the `phase`, `length` and `samples` reports |
 | tap.convolve~ | | | | all of it: a partitioned convolution and an impulse response loaded at run time, which catenae does not have (its `fft_fir` is one partition; tap/catenae#131) |
 
 The TR-808's voices are not in catenae: each is a catenae stage written here (`tr808/voice_stage.h`),
@@ -120,6 +122,10 @@ forward or backward under a quarter-sine fade, from TapTools' xorshift64* stream
 draws; tap.scrub~ reads its history with up to four grains under a Hann window, Hermite
 interpolated, the head wrapped back within a wander of three grains as TapTools wraps it. Its
 `float` playhead is a Q32.32 count of frames, so a slow drift moves it as it moves the `double` one.
+tap.airport~ is a bank of tape loops of unequal lengths after Eno's published account of "2/1",
+each lane a head that plays and records at a whole frame, its tape a span of the same backing:
+tap.reel~ is one lane of it, the same stage. Nothing but a reset moves a head, so a new length is
+a splice and a new record gate punches in where the head is.
 
 ## Build and test
 
@@ -227,6 +233,11 @@ octaves down four grains at once, spray, drift each way, freeze, one grain, the 
 setting moved halfway and a short history): each `double` object TapTools' bit for bit, the `float`
 stutter within 4.8e-6 and the `float` scrub within 4.4e-2, where a grain's start computed in
 `float` falls a fraction of a frame from TapTools'.
+And 30 of tap.airport~ and tap.reel~ (one loop, three, darkened, every setting moved, the shading
+switched off, eight loops then two, a tape shorter than a loop and no smoothing, at the three rates,
+the record gates closed halfway): each `double` frame of both outputs TapTools' bit for bit, and the
+`float` ones within 3.5e-2, where `darken` ramps and the `float` stage ramps the shading's
+coefficient linearly; elsewhere within 6.5e-7.
 `build/compare/cattools_compare` prints every scenario.
 
 ## Using it
@@ -285,7 +296,8 @@ from the fifth bar, a second line recalled there and transposed from the seventh
 four shapes, its morph swept, its pulse's width swept, a melody on its pitch control on an imperfect
 unit with drift and a vibrato fading in, a hard-sync sweep and an FM swell, and the TR-808's beat under plucked sixteenths through
 tap.stammer~ on two grids and through tap.scrub~ an octave up and down, frozen, drifting back and a
-fifth up with spray; in `float`
+fifth up with spray, and five soft notes recorded in turn onto tap.airport~'s loops of unequal
+lengths and left to drift, in stereo; in `float`
 at 48 kHz, each file scaled to a peak of -1 dBFS. `build/tools/cattools_render_tr808 samples`,
 `build/tools/cattools_render_acid samples`, `build/tools/cattools_render_drive samples`,
 `build/tools/cattools_render_spectral samples`, `build/tools/cattools_render_envelopes samples`,

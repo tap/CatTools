@@ -2,7 +2,7 @@
 #
 # The render tools: the TR-808 voices, the TB-303 voice and the ladders, the distortions, the
 # spectral objects, the envelope driving the amplifier, the envelope filter, the Ondes Martenot
-# through its diffuseurs, the step sequencers, the oscillator, and the stutter and the scrub, to WAV files, `samples/`'s
+# through its diffuseurs, the step sequencers, the oscillator, the stutter, the scrub and the loop bank, to WAV files, `samples/`'s
 # source. Run by CTest into the build tree, so they are built and run on every leg.
 foreach(_tool tr808 acid drive spectral envelopes autowah ondes step_seq vco tape)
     add_executable(cattools_render_${_tool} render_${_tool}.cpp "${PROJECT_SOURCE_DIR}/tests/support/flush_to_zero.cpp")

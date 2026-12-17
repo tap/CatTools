@@ -81,6 +81,9 @@ namespace cattools_compare {
     /// tap.stammer~'s and tap.scrub~'s scenarios; the count failing.
     int compare_buffers();
 
+    /// tap.airport~'s and tap.reel~'s scenarios; the count failing.
+    int compare_tapes();
+
 } // namespace cattools_compare
 
 #endif // CATTOOLS_COMPARE_COMPARE_H

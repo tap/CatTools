@@ -13,6 +13,7 @@
 #include <limits>
 #include <memory>
 #include <tuple>
+#include <type_traits>
 
 #include <gtest/gtest.h>
 
@@ -22,6 +23,7 @@
 #include "catenae/table_view.h"
 #include "catenae_test/harness.h"
 #include "cattools/adsr.h"
+#include "cattools/airport.h"
 #include "cattools/autowah.h"
 #include "cattools/diffuseur.h"
 #include "cattools/diode.h"
@@ -60,19 +62,39 @@ namespace {
                    cattools::autowah_stage<S, 1, false, false>, cattools::autowah_stage<S, 2, false, true>,
                    cattools::touche_stage<S, 1, false>, cattools::triode_stage<S, 1>, cattools::metallique_stage<S, 2>,
                    cattools::trigger_row_stage<S>, cattools::note_row_stage<S>, cattools::stammer_stage<S, 2>,
-                   cattools::scrub_stage<S, 2>,
+                   cattools::scrub_stage<S, 2>, cattools::airport_stage<S>, cattools::reel_stage<S>,
                    // At 48 kHz: the harness holds two states on the stack at once.
                    cattools::palme_stage<S, 1, 48000>>;
 
 
-    /// The stage of its default spec: a stage that views its design views `storage`.
+    /// A spec that keeps the stage busy: its default, or, for the tape loops, which play silence
+    /// until they record, short loops recording, shaded and placed.
+    template <typename Spec>
+    Spec busy() {
+        Spec spec{};
+        if constexpr (std::is_same<Spec, cattools::airport_spec>::value) {
+            spec.loops    = 3;
+            spec.max_loop = 1.0;
+            spec.lane[0]  = {0.5, 0.8, -1.0, 20000.0, true};
+            spec.lane[1]  = {0.6, 0.5, 0.3, 900.0, true};
+            spec.lane[2]  = {0.7, -0.4, 1.0, 3000.0, true};
+        }
+        if constexpr (std::is_same<Spec, cattools::reel_spec>::value) {
+            spec.max_loop = 1.0;
+            spec.lane     = {0.5, 0.8, 0.3, 900.0, true};
+        }
+        return spec.with_rate_hz(k_rate);
+    }
+
+
+    /// The stage of its busy spec: a stage that views its design views `storage`.
     template <typename Stage>
     Stage made(typename Stage::design_type& storage) {
         if constexpr (catenae::holds_view<Stage>::value) {
-            return *Stage::from_spec(typename Stage::spec_type{}.with_rate_hz(k_rate), storage);
+            return *Stage::from_spec(busy<typename Stage::spec_type>(), storage);
         }
         else {
-            return *Stage::from_spec(typename Stage::spec_type{}.with_rate_hz(k_rate));
+            return *Stage::from_spec(busy<typename Stage::spec_type>());
         }
     }
 

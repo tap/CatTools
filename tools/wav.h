@@ -22,8 +22,9 @@ namespace cattools_tools {
     }
 
 
-    /// `x` as a 16-bit WAV file at `path`, its peak at -1 dBFS.
-    inline bool write_wav(const std::string& path, const std::vector<float>& x) {
+    /// `x`, `channels` interleaved samples a frame, as a 16-bit WAV file at `path`, its peak at
+    /// -1 dBFS.
+    inline bool write_wav(const std::string& path, const std::vector<float>& x, std::uint16_t channels = 1) {
         float pk = 0.0f;
         for (const float v : x) {
             pk = std::max(pk, std::fabs(v));
@@ -34,17 +35,17 @@ namespace cattools_tools {
             std::printf("cannot write %s\n", path.c_str());
             return false;
         }
-        const auto n     = static_cast<std::uint32_t>(x.size());
-        const auto bytes = n * 2u;
+        const auto n     = static_cast<std::uint32_t>(x.size() / channels);
+        const auto bytes = n * 2u * channels;
         std::fputs("RIFF", f);
         put(f, 36u + bytes, 4);
         std::fputs("WAVEfmt ", f);
         put(f, 16u, 4);
         put(f, 1u, 2); // PCM
-        put(f, 1u, 2); // mono
+        put(f, channels, 2);
         put(f, 48000u, 4);
-        put(f, 96000u, 4);
-        put(f, 2u, 2);
+        put(f, 96000u * channels, 4);
+        put(f, 2u * channels, 2);
         put(f, 16u, 2);
         std::fputs("data", f);
         put(f, bytes, 4);
