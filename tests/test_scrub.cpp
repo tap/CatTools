@@ -6,6 +6,7 @@
 //
 // Copyright 2026 Timothy Place
 
+#include <algorithm>
 #include <cmath>
 #include <cstddef>
 #include <memory>
@@ -178,8 +179,9 @@ TEST(scrub, AFloatPlayheadKeepsASlowDriftAsTheDoubleOneDoes) {
     for (std::size_t n = 0; n < xd.size(); ++n) {
         xd[n] = 0.5 * std::sin(2.0 * k_pi * 211.0 * static_cast<double>(n) / k_rate);
     }
-    const std::vector<float> xf(xd.begin(), xd.end());
-    cattools::scrub_spec     s;
+    std::vector<float> xf(xd.size());
+    std::transform(xd.begin(), xd.end(), xf.begin(), [](double v) { return static_cast<float>(v); });
+    cattools::scrub_spec s;
     s.drift          = -0.01;
     s.position       = 50.0;
     const auto yd    = scrubbed<double>(s, xd);
