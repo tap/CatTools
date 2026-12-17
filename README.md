@@ -151,6 +151,12 @@ four-pole filter are checked against the wrapper's own code, written again in th
 match it to the bit in `double`. A message that restarts a count is a count of restarts
 in the spec, which the stage takes up at its next call.
 
+One is not TapTools'. The plate reverb (`cattools/plate_reverb.h`,
+`plate_reverb_stage<S, In, Out, Branches>`), Dattorro's reverberator generalized: `In` inputs
+spread over a ring of 2 to 8 tank branches and `Out` outputs each tapping the ring its own way,
+wet alone, its lines a catenae backing, a new design ramping over 128 frames. Its battery is
+`tests/test_plate_reverb.cpp`.
+
 ## Build and test
 
 ```sh

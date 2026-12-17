@@ -38,6 +38,7 @@
 #include "cattools/nr.h"
 #include "cattools/ondes.h"
 #include "cattools/overdrive.h"
+#include "cattools/plate_reverb.h"
 #include "cattools/radians.h"
 #include "cattools/scrub.h"
 #include "cattools/sift.h"
@@ -72,7 +73,7 @@ namespace {
         cattools::stammer_stage<S, 2>, cattools::scrub_stage<S, 2>, cattools::airport_stage<S>, cattools::reel_stage<S>,
         cattools::width_stage<S>, cattools::zerox_stage<S>, cattools::count_stage<S>, cattools::counter_stage<S>,
         cattools::random_stage<S>, cattools::radians_stage<S>, cattools::split_stage<S>, cattools::fourpole_stage<S>,
-        cattools::limi_stage<S>, cattools::sift_stage<S>,
+        cattools::limi_stage<S>, cattools::sift_stage<S>, cattools::plate_reverb_stage<S, 2, 2>,
         // At 48 kHz: the harness holds two states on the stack at once.
         cattools::palme_stage<S, 1, 48000>>;
 

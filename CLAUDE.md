@@ -26,7 +26,9 @@ through a catenae `mailbox`, and `process()` on one audio thread.
 - **Compared with TapTools.** Each object runs beside the kernel it replaces in `compare/`
   (`svf.cpp`, `tr808.cpp`, `ladders.cpp`, `tb303.cpp`, `distortions.cpp`, `spectral.cpp`,
   `envelopes.cpp`, `autowah.cpp`, `ondes.cpp`, `step_seq.cpp`, `vco.cpp`, `buffers.cpp`, `tapes.cpp`, run by `compare_with_taptools.cpp`); a `double`
-  object's distance is gated, a `float` one's printed. Where it differs on purpose (a ramp's
+  object's distance is gated, a `float` one's printed. The plate reverb (`plate_reverb.h`, after
+  Dattorro) is CatTools' own, from the literature it cites, with nothing in `compare/` to run
+  beside. Where it differs on purpose (a ramp's
   law, a range catenae holds), the header says so.
   The utilities (`mixing.h`, `meters.h`, `counters.h`, `radians.h`, `noise.h`, `limi.h`,
   `fourpole.h`, `sift.h`) port a Max wrapper's own DSP
