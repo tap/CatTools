@@ -54,6 +54,10 @@ at compile time (an order, a mode).
 | tap.counter~ | `cattools/counters.h` | a stage of its own | a count stepped on each edge from 0: up or down, wrapping between `low` and `high`, `reset` and `set` as a restart at `start` | |
 | tap.random~ | `cattools/counters.h` | a stage of its own | a draw within the bounds on each edge from 0, held; the seed | the Max object's generator: a seeded stream of its own |
 | tap.radians~ | `cattools/radians.h` | a stage of its own | hertz, radians and degrees, each way the Max object converts | |
+| tap.noise~ | `cattools/noise.h` | a generator of its own | white, pink, brown and blue from Jamoma's congruential source and filters, the seed, the gain, `clear`; gaussian with its mean and deviation | the gaussian's sequence, which is the standard library's: a seeded stream of its own |
+| tap.limi~ | `cattools/limi.h` | a stage of its own | the linked stereo look-ahead limiter: threshold, preamp, postamp, release, linear or exponential recovery, the DC blocker, `clear`; the look-ahead the type's, 1 to 255 frames, as catenae's `limiter`'s | `bypass` and `mute`, which are the host's; the look-ahead at run time |
+| tap.fourpole~ | `cattools/fourpole.h` | a stage of its own | the wrapper's four-pole ladder on two channels: frequency, q, `clear` | |
+| tap.sift~ | `cattools/sift.h` | a stage of its own | the signal mode: a frame equal to the value held at the last other | the float mode, values the audio thread would post back as messages, which the host does not carry |
 | tap.autothru~ | | | | all of it: it routes by the patch's connections, which is the host's |
 | tap.convolve~ | | | | all of it: a partitioned convolution and an impulse response loaded at run time, which catenae does not have (its `fft_fir` is one partition; tap/catenae#131) |
 
@@ -138,10 +142,13 @@ tap.reel~ is one lane of it, the same stage. Nothing but a reset moves a head, s
 a splice and a new record gate punches in where the head is.
 
 The utilities (tap.crossfade~, tap.pan~, tap.split~, tap.width~, tap.zerox~, tap.count~,
-tap.counter~, tap.random~ and tap.radians~) have no kernel in TapTools: their DSP is the Max
-wrappers' own, at TapTools-Max `73c2e68`, carried in its expressions and its order, which the
-battery pins (`tests/test_mixing.cpp`, `test_meters.cpp`, `test_counters.cpp`, `test_radians.cpp`),
-so there is nothing in `compare/` for them. A message that restarts a count is a count of restarts
+tap.counter~, tap.random~, tap.radians~, tap.noise~, tap.limi~, tap.fourpole~ and tap.sift~) have
+no kernel in TapTools: their DSP is the Max wrappers' own, at TapTools-Max `73c2e68`, carried in
+its expressions and its order, which the battery pins (`tests/test_mixing.cpp`, `test_meters.cpp`,
+`test_counters.cpp`, `test_radians.cpp`, `test_noise.cpp`, `test_limi.cpp`, `test_fourpole.cpp`,
+`test_sift.cpp`), so there is nothing in `compare/` for them. The noise, the limiter and the
+four-pole filter are checked against the wrapper's own code, written again in the battery, and
+match it to the bit in `double`. A message that restarts a count is a count of restarts
 in the spec, which the stage takes up at its next call.
 
 ## Build and test

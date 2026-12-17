@@ -28,15 +28,19 @@
 #include "cattools/counters.h"
 #include "cattools/diffuseur.h"
 #include "cattools/diode.h"
+#include "cattools/fourpole.h"
 #include "cattools/fuzz.h"
 #include "cattools/ladder.h"
+#include "cattools/limi.h"
 #include "cattools/meters.h"
 #include "cattools/mixing.h"
+#include "cattools/noise.h"
 #include "cattools/nr.h"
 #include "cattools/ondes.h"
 #include "cattools/overdrive.h"
 #include "cattools/radians.h"
 #include "cattools/scrub.h"
+#include "cattools/sift.h"
 #include "cattools/spectra.h"
 #include "cattools/stammer.h"
 #include "cattools/step_seq.h"
@@ -67,7 +71,8 @@ namespace {
         cattools::metallique_stage<S, 2>, cattools::trigger_row_stage<S>, cattools::note_row_stage<S>,
         cattools::stammer_stage<S, 2>, cattools::scrub_stage<S, 2>, cattools::airport_stage<S>, cattools::reel_stage<S>,
         cattools::width_stage<S>, cattools::zerox_stage<S>, cattools::count_stage<S>, cattools::counter_stage<S>,
-        cattools::random_stage<S>, cattools::radians_stage<S>, cattools::split_stage<S>,
+        cattools::random_stage<S>, cattools::radians_stage<S>, cattools::split_stage<S>, cattools::fourpole_stage<S>,
+        cattools::limi_stage<S>, cattools::sift_stage<S>,
         // At 48 kHz: the harness holds two states on the stack at once.
         cattools::palme_stage<S, 1, 48000>>;
 
@@ -545,4 +550,27 @@ namespace {
 TEST(stage_contract, TheVcoAGeneratorOnCatenaesOscillatorMeetsCatenaesContractInAnEmit) {
     the_vco_meets_the_contract<float>();
     the_vco_meets_the_contract<double>();
+}
+
+
+TEST(stage_contract, TheNoiseInAnEmitMeetsCatenaesContractInEachColour) {
+    const auto each = [](auto zero) {
+        using sample     = decltype(zero);
+        using voice_type = cattools::noise_voice<sample>;
+        static_assert(catenae::generator_traits<voice_type>::opted_in, "a generator");
+        static_assert(sizeof(voice_type) <= catenae::max_configuration_bytes, "a configuration within 512 bytes");
+        for (const auto color :
+             {cattools::noise_color::white, cattools::noise_color::pink, cattools::noise_color::brown,
+              cattools::noise_color::blue, cattools::noise_color::gauss}) {
+            cattools::noise_spec spec{};
+            spec.color       = color;
+            const auto stage = catenae::emit<1, voice_type>{*voice_type::from_spec(spec.with_rate_hz(k_rate))};
+            EXPECT_TRUE(catenae_test::reset_ignores_storage(stage, 1000));
+            EXPECT_TRUE(catenae_test::counts_are_exact(stage, 2000));
+            EXPECT_TRUE(catenae_test::arrival_numbers_hold(stage, true, 64));
+            EXPECT_TRUE(catenae_test::splitting_is_bit_exact(stage, 1500));
+        }
+    };
+    each(0.0f);
+    each(0.0);
 }

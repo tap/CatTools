@@ -28,7 +28,8 @@ through a catenae `mailbox`, and `process()` on one audio thread.
   `envelopes.cpp`, `autowah.cpp`, `ondes.cpp`, `step_seq.cpp`, `vco.cpp`, `buffers.cpp`, `tapes.cpp`, run by `compare_with_taptools.cpp`); a `double`
   object's distance is gated, a `float` one's printed. Where it differs on purpose (a ramp's
   law, a range catenae holds), the header says so.
-  The utilities (`mixing.h`, `meters.h`, `counters.h`, `radians.h`) port a Max wrapper's own DSP
+  The utilities (`mixing.h`, `meters.h`, `counters.h`, `radians.h`, `noise.h`, `limi.h`,
+  `fourpole.h`, `sift.h`) port a Max wrapper's own DSP
   (TapTools-Max at `73c2e68`), which has no kernel to run beside, so their tests pin the wrapper's
   expressions instead.
 - **catenae's controls for a value at signal rate.** A control is catenae's (D61,

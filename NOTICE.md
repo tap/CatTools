@@ -40,7 +40,7 @@ under TapTools' license, which follows. CatTools itself has no license yet.
 | `include/cattools/scrub.h` | `scrub.h`, `tape_loop.h` | `a2b2260` | the playhead: the grain scheduler and its six grains, the Hann window, the Hermite read, the phase-continuous head and its wander of three grains, the spray's draw only where armed, the drift, the freeze, the overlap's normalization, the mix and level, the ranges and the defaults |
 | `include/cattools/airport.h` | `airport.h`, `tape_loop.h` | `a2b2260` | the loops: a lane's head that plays then records at a whole frame, the splice that keeps the head modulo the new length, the reel's sizing and its floor of 8 frames, the least loop of half a second, the shading (TapTools' wear at no drive: the one-pole's exact coefficient, the normalized DC blocker at 0.999 and its flush below 1e-15, bypassed at 20 kHz), the equal-power pan with exact ends, the composite period's arithmetic, the ranges and the defaults |
 
-CatTools also carries the DSP of nine of TapTools-Max's wrappers (`tap/TapTools-Max`, at
+CatTools also carries the DSP of thirteen of TapTools-Max's wrappers (`tap/TapTools-Max`, at
 `73c2e68`), which have no kernel in TapTools, under TapTools-Max's license, which follows
 TapTools':
 
@@ -50,6 +50,10 @@ TapTools':
 | `include/cattools/meters.h` | `tap.width_tilde`, `tap.zerox_tilde` | `73c2e68` | the width's count and its milliseconds, held; the crossings' window, its rate and the mark, the window of 2,000 frames |
 | `include/cattools/counters.h` | `tap.count_tilde`, `tap.counter_tilde`, `tap.random_tilde` | `73c2e68` | the gate's count and `active`, loop and hold, autoreset; the edge counter's wraps and `start`; the draw on an edge from 0 and its scaling of 15 bits to the bounds |
 | `include/cattools/radians.h` | `tap.radians_tilde` | `73c2e68` | the four conversions as each frame's (v times) / over |
+| `include/cattools/noise.h` | `tap.noise_tilde` | `73c2e68` | its port of Jamoma's TTNoise: the congruential source and its constants, the seed's start, the pink weighting's seven poles, brown's and blue's filters and their bounds, the gain in dB, the deviation's range |
+| `include/cattools/limi.h` | `tap.limi_tilde` | `73c2e68` | its port of ttblue's `tt_limiter`: the DC blocker at 0.9997 and its flush below 1e-15, the gain's fall and its look-back, linear or as a square, the recovery's step and its factors 0.5 and 0.707, the 100 s fallback, the defaults |
+| `include/cattools/fourpole.h` | `tap.fourpole_tilde` | `73c2e68` | its ladder: the cutoff's scaling by 1.16 and its bound 0.999, the feedback 4 q (1 - 0.15 f^2), the input's 0.35013 f^4, the sections' 0.3 |
+| `include/cattools/sift.h` | `tap.sift_tilde` | `73c2e68` | the signal mode's hold |
 
 CatTools also carries its tooling from catenae (`tap/catenae`, at `77d0171`), its own
 submodule, which has no license yet: `.clang-format`, `.clang-tidy`, `scripts/tidy.sh` and the
