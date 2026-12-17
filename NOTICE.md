@@ -40,6 +40,17 @@ under TapTools' license, which follows. CatTools itself has no license yet.
 | `include/cattools/scrub.h` | `scrub.h`, `tape_loop.h` | `a2b2260` | the playhead: the grain scheduler and its six grains, the Hann window, the Hermite read, the phase-continuous head and its wander of three grains, the spray's draw only where armed, the drift, the freeze, the overlap's normalization, the mix and level, the ranges and the defaults |
 | `include/cattools/airport.h` | `airport.h`, `tape_loop.h` | `a2b2260` | the loops: a lane's head that plays then records at a whole frame, the splice that keeps the head modulo the new length, the reel's sizing and its floor of 8 frames, the least loop of half a second, the shading (TapTools' wear at no drive: the one-pole's exact coefficient, the normalized DC blocker at 0.999 and its flush below 1e-15, bypassed at 20 kHz), the equal-power pan with exact ends, the composite period's arithmetic, the ranges and the defaults |
 
+CatTools also carries the DSP of nine of TapTools-Max's wrappers (`tap/TapTools-Max`, at
+`73c2e68`), which have no kernel in TapTools, under TapTools-Max's license, which follows
+TapTools':
+
+| CatTools | Carried from TapTools-Max | At | What |
+|---|---|---|---|
+| `include/cattools/mixing.h` | `tap.crossfade_tilde`, `tap.pan_tilde`, `tap.split_tilde` | `73c2e68` | the crossfade's and the pan's curves and their order, the pan's scaling of its position, the split's comparison with both limits included, the defaults |
+| `include/cattools/meters.h` | `tap.width_tilde`, `tap.zerox_tilde` | `73c2e68` | the width's count and its milliseconds, held; the crossings' window, its rate and the mark, the window of 2,000 frames |
+| `include/cattools/counters.h` | `tap.count_tilde`, `tap.counter_tilde`, `tap.random_tilde` | `73c2e68` | the gate's count and `active`, loop and hold, autoreset; the edge counter's wraps and `start`; the draw on an edge from 0 and its scaling of 15 bits to the bounds |
+| `include/cattools/radians.h` | `tap.radians_tilde` | `73c2e68` | the four conversions as each frame's (v times) / over |
+
 CatTools also carries its tooling from catenae (`tap/catenae`, at `77d0171`), its own
 submodule, which has no license yet: `.clang-format`, `.clang-tidy`, `scripts/tidy.sh` and the
 pre-commit configuration, each changed only for CatTools' paths.
@@ -68,4 +79,44 @@ AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER
 LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM,
 OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
 SOFTWARE.
+```
+
+TapTools-Max's license:
+
+```
+BSD 3-Clause License
+
+Copyright (c) 2002-2026 Timothy Place and the TapTools contributors
+All rights reserved.
+
+Redistribution and use in source and binary forms, with or without
+modification, are permitted provided that the following conditions are met:
+
+1. Redistributions of source code must retain the above copyright notice, this
+   list of conditions and the following disclaimer.
+
+2. Redistributions in binary form must reproduce the above copyright notice,
+   this list of conditions and the following disclaimer in the documentation
+   and/or other materials provided with the distribution.
+
+3. Neither the name of the copyright holder nor the names of its contributors
+   may be used to endorse or promote products derived from this software
+   without specific prior written permission.
+
+THIS SOFTWARE IS PROVIDED BY THE COPYRIGHT HOLDERS AND CONTRIBUTORS "AS IS"
+AND ANY EXPRESS OR IMPLIED WARRANTIES, INCLUDING, BUT NOT LIMITED TO, THE
+IMPLIED WARRANTIES OF MERCHANTABILITY AND FITNESS FOR A PARTICULAR PURPOSE ARE
+DISCLAIMED. IN NO EVENT SHALL THE COPYRIGHT HOLDER OR CONTRIBUTORS BE LIABLE
+FOR ANY DIRECT, INDIRECT, INCIDENTAL, SPECIAL, EXEMPLARY, OR CONSEQUENTIAL
+DAMAGES (INCLUDING, BUT NOT LIMITED TO, PROCUREMENT OF SUBSTITUTE GOODS OR
+SERVICES; LOSS OF USE, DATA, OR PROFITS; OR BUSINESS INTERRUPTION) HOWEVER
+CAUSED AND ON ANY THEORY OF LIABILITY, WHETHER IN CONTRACT, STRICT LIABILITY,
+OR TORT (INCLUDING NEGLIGENCE OR OTHERWISE) ARISING IN ANY WAY OUT OF THE USE
+OF THIS SOFTWARE, EVEN IF ADVISED OF THE POSSIBILITY OF SUCH DAMAGE.
+
+Note: this license covers the TapTools-Max wrapper package (the Min-based
+externals under source/projects/, plus the package's docs, help patchers and
+build machinery). The pinned TapTools kernel submodule under submodules/ is
+MIT-licensed and carries its own LICENSE, as does the vendored Min SDK under
+source/min-api/.
 ```

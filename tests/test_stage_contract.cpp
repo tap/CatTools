@@ -25,13 +25,17 @@
 #include "cattools/adsr.h"
 #include "cattools/airport.h"
 #include "cattools/autowah.h"
+#include "cattools/counters.h"
 #include "cattools/diffuseur.h"
 #include "cattools/diode.h"
 #include "cattools/fuzz.h"
 #include "cattools/ladder.h"
+#include "cattools/meters.h"
+#include "cattools/mixing.h"
 #include "cattools/nr.h"
 #include "cattools/ondes.h"
 #include "cattools/overdrive.h"
+#include "cattools/radians.h"
 #include "cattools/scrub.h"
 #include "cattools/spectra.h"
 #include "cattools/stammer.h"
@@ -52,19 +56,20 @@ namespace {
 
     /// Each stage in one format, at a channel count it is used at.
     template <typename S>
-    using stages =
-        std::tuple<cattools::tr808::kick<S>, cattools::tr808::snare<S>, cattools::tr808::clap<S>,
-                   cattools::tr808::tom<S>, cattools::tr808::hat<S>, cattools::tr808::cymbal<S>,
-                   cattools::tr808::cowbell<S>, cattools::tr808::rim<S>, cattools::tb303<S>,
-                   cattools::ladder_filter<S, 2>, cattools::diode_filter<S, 1>, cattools::svf_driven_stage<S, 2>,
-                   cattools::overdrive_stage<S, 2>, cattools::fuzz_stage<S, 2>, cattools::nr_stage<S, 256>,
-                   cattools::spectra_stage<S, 256>, cattools::vocoder_stage<S>, cattools::adsr_stage<S, 1>,
-                   cattools::autowah_stage<S, 1, false, false>, cattools::autowah_stage<S, 2, false, true>,
-                   cattools::touche_stage<S, 1, false>, cattools::triode_stage<S, 1>, cattools::metallique_stage<S, 2>,
-                   cattools::trigger_row_stage<S>, cattools::note_row_stage<S>, cattools::stammer_stage<S, 2>,
-                   cattools::scrub_stage<S, 2>, cattools::airport_stage<S>, cattools::reel_stage<S>,
-                   // At 48 kHz: the harness holds two states on the stack at once.
-                   cattools::palme_stage<S, 1, 48000>>;
+    using stages = std::tuple<
+        cattools::tr808::kick<S>, cattools::tr808::snare<S>, cattools::tr808::clap<S>, cattools::tr808::tom<S>,
+        cattools::tr808::hat<S>, cattools::tr808::cymbal<S>, cattools::tr808::cowbell<S>, cattools::tr808::rim<S>,
+        cattools::tb303<S>, cattools::ladder_filter<S, 2>, cattools::diode_filter<S, 1>,
+        cattools::svf_driven_stage<S, 2>, cattools::overdrive_stage<S, 2>, cattools::fuzz_stage<S, 2>,
+        cattools::nr_stage<S, 256>, cattools::spectra_stage<S, 256>, cattools::vocoder_stage<S>,
+        cattools::adsr_stage<S, 1>, cattools::autowah_stage<S, 1, false, false>,
+        cattools::autowah_stage<S, 2, false, true>, cattools::touche_stage<S, 1, false>, cattools::triode_stage<S, 1>,
+        cattools::metallique_stage<S, 2>, cattools::trigger_row_stage<S>, cattools::note_row_stage<S>,
+        cattools::stammer_stage<S, 2>, cattools::scrub_stage<S, 2>, cattools::airport_stage<S>, cattools::reel_stage<S>,
+        cattools::width_stage<S>, cattools::zerox_stage<S>, cattools::count_stage<S>, cattools::counter_stage<S>,
+        cattools::random_stage<S>, cattools::radians_stage<S>, cattools::split_stage<S>,
+        // At 48 kHz: the harness holds two states on the stack at once.
+        cattools::palme_stage<S, 1, 48000>>;
 
 
     /// A spec that keeps the stage busy: its default, or, for the tape loops, which play silence
@@ -350,6 +355,66 @@ TEST(stage_contract, TheFiltersWhoseCutoffIsAControlMeetCatenaesContract) {
 TEST(stage_contract, TheIntensityKeyWhosePositionIsAControlMeetsCatenaesContract) {
     the_key_meets_the_contract<float>();
     the_key_meets_the_contract<double>();
+}
+
+
+namespace {
+
+    /// A crossfade's position, 0 to 1, moving.
+    template <typename S>
+    S moving_fraction(std::size_t i) {
+        return static_cast<S>(0.5 - 0.5 * std::cos(0.013 * static_cast<double>(i)));
+    }
+
+
+    /// A pan's position, -1 to 1, moving.
+    template <typename S>
+    S moving_place(std::size_t i) {
+        return static_cast<S>(std::sin(0.011 * static_cast<double>(i)));
+    }
+
+
+    /// The four checks, held against repeated from `rest` and wild against clamped by `held`, for
+    /// a stage of one control.
+    template <typename Stage, typename Moving, typename Wild, typename Held>
+    void the_position_meets_the_contract(const typename Stage::spec_type& spec, Moving moving, Wild wild, Held held) {
+        using sample     = typename Stage::sample_type;
+        const auto stage = *Stage::from_spec(spec.with_rate_hz(k_rate));
+        const auto sig   = catenae_test::signals(moving);
+        EXPECT_TRUE(catenae_test::reset_ignores_storage(stage, 1000, sig));
+        EXPECT_TRUE(catenae_test::counts_are_exact(stage, 2000, sig));
+        EXPECT_TRUE(catenae_test::arrival_numbers_hold(stage, true, 64, sig));
+        EXPECT_TRUE(catenae_test::splitting_is_bit_exact(stage, 1500, sig));
+        const sample rest = stage.design().position;
+        EXPECT_TRUE(catenae_test::held_is_run_repeating(stage, sig,
+                                                        catenae_test::signals([rest](std::size_t) { return rest; })));
+        EXPECT_TRUE(catenae_test::wild_control_is_clamped(stage, catenae_test::signals(wild), std::make_tuple(held)));
+    }
+
+
+    template <typename S>
+    void the_mixers_meet_the_contract() {
+        using fade = cattools::crossfade_stage<S>;
+        using pan  = cattools::pan_stage<S>;
+        for (const auto shape : {cattools::crossfade_shape::equal_power, cattools::crossfade_shape::linear}) {
+            cattools::crossfade_spec spec{shape, 0.3};
+            the_position_meets_the_contract<fade>(spec, &moving_fraction<S>, &wild<S, &moving_fraction<S>>,
+                                                  &fade::held_position);
+        }
+        for (const auto shape :
+             {cattools::pan_shape::equal_power, cattools::pan_shape::linear, cattools::pan_shape::square_root}) {
+            cattools::pan_spec spec{shape, -0.4};
+            the_position_meets_the_contract<pan>(spec, &moving_place<S>, &wild<S, &moving_place<S>>,
+                                                 &pan::held_position);
+        }
+    }
+
+} // namespace
+
+
+TEST(stage_contract, TheMixersWhosePositionsAreControlsMeetCatenaesContract) {
+    the_mixers_meet_the_contract<float>();
+    the_mixers_meet_the_contract<double>();
 }
 
 

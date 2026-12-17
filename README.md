@@ -45,6 +45,16 @@ at compile time (an order, a mode).
 | tap.scrub~ | `cattools/scrub.h` | a stage of its own over a catenae backing | the granular playhead: position, pitch, drift, freeze, the grain's size, overlap, spray and its seed, mix, level, each ramped; the history the caller's storage | the position and the pitch as signals: the position waits on catenae's `unit::frames`, the pitch on a unit for a transposition (tap/catenae#133) |
 | tap.airport~ | `cattools/airport.h` | a stage of its own over a catenae backing | the loop bank: up to eight free-running loops, `loops` of them heard, each with its length (a splice), level, equal-power pan, darken and record gate; smoothing; the tape the caller's storage; `composite_period_seconds()` | the `phase` report, a value the audio thread would post back, which the host does not carry |
 | tap.reel~ | `cattools/airport.h` | the same stage, one lane | one free-running loop: length, level, pan, darken, record; the tape the caller's storage | the `phase`, `length` and `samples` reports |
+| tap.crossfade~ | `cattools/mixing.h` | a stage of its own | equal power or linear between two inputs; the position a signal, catenae's control of level | |
+| tap.pan~ | `cattools/mixing.h` | a stage of its own | linear, square root or equal power from mono to stereo; the position a signal, catenae's control of level | |
+| tap.split~ | `cattools/mixing.h` | a stage of its own | a value within its limits, both included, to the first output, anything else to the second, the comparison to the third | the limits as signals: two controls of one unit, which catenae refuses (tap/catenae#135) |
+| tap.width~ | `cattools/meters.h` | a stage of its own | the last pulse's width in milliseconds, held | |
+| tap.zerox~ | `cattools/meters.h` | a stage of its own | the crossings a frame over the last window, the window's size, and a mark on each crossing | |
+| tap.count~ | `cattools/counters.h` | a stage of its own | a gate's count from `low`: `high`, loop (stop) or hold, autoreset, `active`, `reset` as a count of restarts | |
+| tap.counter~ | `cattools/counters.h` | a stage of its own | a count stepped on each edge from 0: up or down, wrapping between `low` and `high`, `reset` and `set` as a restart at `start` | |
+| tap.random~ | `cattools/counters.h` | a stage of its own | a draw within the bounds on each edge from 0, held; the seed | the Max object's generator: a seeded stream of its own |
+| tap.radians~ | `cattools/radians.h` | a stage of its own | hertz, radians and degrees, each way the Max object converts | |
+| tap.autothru~ | | | | all of it: it routes by the patch's connections, which is the host's |
 | tap.convolve~ | | | | all of it: a partitioned convolution and an impulse response loaded at run time, which catenae does not have (its `fft_fir` is one partition; tap/catenae#131) |
 
 The TR-808's voices are not in catenae: each is a catenae stage written here (`tr808/voice_stage.h`),
@@ -126,6 +136,13 @@ tap.airport~ is a bank of tape loops of unequal lengths after Eno's published ac
 each lane a head that plays and records at a whole frame, its tape a span of the same backing:
 tap.reel~ is one lane of it, the same stage. Nothing but a reset moves a head, so a new length is
 a splice and a new record gate punches in where the head is.
+
+The utilities (tap.crossfade~, tap.pan~, tap.split~, tap.width~, tap.zerox~, tap.count~,
+tap.counter~, tap.random~ and tap.radians~) have no kernel in TapTools: their DSP is the Max
+wrappers' own, at TapTools-Max `73c2e68`, carried in its expressions and its order, which the
+battery pins (`tests/test_mixing.cpp`, `test_meters.cpp`, `test_counters.cpp`, `test_radians.cpp`),
+so there is nothing in `compare/` for them. A message that restarts a count is a count of restarts
+in the spec, which the stage takes up at its next call.
 
 ## Build and test
 
