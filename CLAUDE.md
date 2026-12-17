@@ -25,11 +25,11 @@ through a catenae `mailbox`, and `process()` on one audio thread.
   shows what that costs in `float`. Coefficients are made between calls, in the stage's type.
 - **Compared with TapTools.** Each object runs beside the kernel it replaces in `compare/`
   (`svf.cpp`, `tr808.cpp`, `ladders.cpp`, `tb303.cpp`, `distortions.cpp`, `spectral.cpp`,
-  `envelopes.cpp`, `autowah.cpp`, `ondes.cpp`, `step_seq.cpp`, `vco.cpp`, `buffers.cpp`, `tapes.cpp`, run by `compare_with_taptools.cpp`); a `double`
-  object's distance is gated, a `float` one's printed. The plate reverb (`plate_reverb.h`, after
-  Dattorro) is CatTools' own, from the literature it cites, with nothing in `compare/` to run
-  beside. Where it differs on purpose (a ramp's
-  law, a range catenae holds), the header says so.
+  `envelopes.cpp`, `autowah.cpp`, `ondes.cpp`, `step_seq.cpp`, `vco.cpp`, `buffers.cpp`,
+  `tapes.cpp`, run by `compare_with_taptools.cpp`); a `double` object's distance is gated, a
+  `float` one's printed. The plate (`plate_reverb.h`, after Dattorro) and the choir (`choir.h`) are
+  CatTools' own, from the literature they cite, with nothing in `compare/` to run beside.
+  Where it differs on purpose (a ramp's law, a range catenae holds), the header says so.
   The utilities (`mixing.h`, `meters.h`, `counters.h`, `radians.h`, `noise.h`, `limi.h`,
   `fourpole.h`, `sift.h`) port a Max wrapper's own DSP
   (TapTools-Max at `73c2e68`), which has no kernel to run beside, so their tests pin the wrapper's

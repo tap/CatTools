@@ -25,6 +25,7 @@
 #include "cattools/adsr.h"
 #include "cattools/airport.h"
 #include "cattools/autowah.h"
+#include "cattools/choir.h"
 #include "cattools/counters.h"
 #include "cattools/diffuseur.h"
 #include "cattools/diode.h"
@@ -571,6 +572,24 @@ TEST(stage_contract, TheNoiseInAnEmitMeetsCatenaesContractInEachColour) {
             EXPECT_TRUE(catenae_test::arrival_numbers_hold(stage, true, 64));
             EXPECT_TRUE(catenae_test::splitting_is_bit_exact(stage, 1500));
         }
+    };
+    each(0.0f);
+    each(0.0);
+}
+
+
+TEST(stage_contract, TheChoirInAnEmitMeetsCatenaesContract) {
+    const auto each = [](auto zero) {
+        using sample     = decltype(zero);
+        using voice_type = cattools::choir_voice<sample, 2>;
+        static_assert(catenae::generator_traits<voice_type>::opted_in, "a generator");
+        static_assert(sizeof(voice_type) <= catenae::max_configuration_bytes, "a configuration within 512 bytes");
+        const auto stage =
+            catenae::emit<2, voice_type>{*voice_type::from_spec(cattools::choir_spec{}.with_rate_hz(k_rate))};
+        EXPECT_TRUE(catenae_test::reset_ignores_storage(stage, 1000));
+        EXPECT_TRUE(catenae_test::counts_are_exact(stage, 2000));
+        EXPECT_TRUE(catenae_test::arrival_numbers_hold(stage, true, 64));
+        EXPECT_TRUE(catenae_test::splitting_is_bit_exact(stage, 1500));
     };
     each(0.0f);
     each(0.0);

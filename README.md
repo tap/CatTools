@@ -151,11 +151,19 @@ four-pole filter are checked against the wrapper's own code, written again in th
 match it to the bit in `double`. A message that restarts a count is a count of restarts
 in the spec, which the stage takes up at its next call.
 
-One is not TapTools'. The plate reverb (`cattools/plate_reverb.h`,
+Two are not TapTools'. The plate reverb (`cattools/plate_reverb.h`,
 `plate_reverb_stage<S, In, Out, Branches>`), Dattorro's reverberator generalized: `In` inputs
 spread over a ring of 2 to 8 tank branches and `Out` outputs each tapping the ring its own way,
-wet alone, its lines a catenae backing, a new design ramping over 128 frames. Its battery is
-`tests/test_plate_reverb.cpp`.
+wet alone, its lines a catenae backing, a new design ramping over 128 frames. Its battery is `tests/test_plate_reverb.cpp`.
+
+And the choir (`cattools/choir.h`, `choir_voice<S, Ch>`), a generator: up to eight singers on one
+note and vowel, each catenae's band-limited saw, steepened and with a breath of noise, through
+five formants in parallel (Klatt's parallel synthesis; the Csound manual's singing tables for
+soprano, alto, countertenor, tenor and bass), each singer drawn from the seed a tuning, formants,
+a vibrato and a place of their own, and as they sing a slow drift, a vibrato whose rate and depth
+wander and arrive late, jitter, shimmer and a staggered entry (after Ternström's and Sundberg's
+accounts of choirs and singers). Its battery is `tests/test_choir.cpp`; there is nothing to
+compare it with.
 
 ## Build and test
 
@@ -326,8 +334,8 @@ from the fifth bar, a second line recalled there and transposed from the seventh
 four shapes, its morph swept, its pulse's width swept, a melody on its pitch control on an imperfect
 unit with drift and a vibrato fading in, a hard-sync sweep and an FM swell, and the TR-808's beat under plucked sixteenths through
 tap.stammer~ on two grids and through tap.scrub~ an octave up and down, frozen, drifting back and a
-fifth up with spray, and seven sung notes from a small formant choir recorded in turn onto
-tap.airport~'s loops of 17.8 to 30.9 s and left to drift, in stereo, through a reverb; in `float`
+fifth up with spray, and seven sung notes from the choir, six singers a note, recorded in turn onto
+tap.airport~'s loops of 17.8 to 30.9 s and left to drift, in stereo, through the plate reverb; in `float`
 at 48 kHz, each file scaled to a peak of -1 dBFS. `build/tools/cattools_render_tr808 samples`,
 `build/tools/cattools_render_acid samples`, `build/tools/cattools_render_drive samples`,
 `build/tools/cattools_render_spectral samples`, `build/tools/cattools_render_envelopes samples`,
