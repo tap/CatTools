@@ -17,7 +17,9 @@ through a catenae `mailbox`, and `process()` on one audio thread.
   mapping from the host's units to a design and what changes at run time that a catenae type
   fixes at compile time. Where it does not, the stage is written on catenae's contracts
   (`docs/contracts/` in catenae), from published literature; whether it belongs in catenae
-  instead is the maintainer's question, raised and not decided here.
+  instead is the maintainer's question, raised and not decided here. What CatTools needs of catenae
+  is filed in catenae's issue tracker (`tap/catenae`), one issue a need, and the object that waits
+  on one names it under "Not ported".
 - **Re-design for `float`, don't copy `double`.** TapTools is `double` throughout and calls
   `tan`, `pow` and `exp` per sample; catenae's trial (`submodules/catenae/trial/README.md`, T8)
   shows what that costs in `float`. Coefficients are made between calls, in the stage's type.
