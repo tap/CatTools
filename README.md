@@ -320,8 +320,8 @@ from the fifth bar, a second line recalled there and transposed from the seventh
 four shapes, its morph swept, its pulse's width swept, a melody on its pitch control on an imperfect
 unit with drift and a vibrato fading in, a hard-sync sweep and an FM swell, and the TR-808's beat under plucked sixteenths through
 tap.stammer~ on two grids and through tap.scrub~ an octave up and down, frozen, drifting back and a
-fifth up with spray, and five soft notes recorded in turn onto tap.airport~'s loops of unequal
-lengths and left to drift, in stereo; in `float`
+fifth up with spray, and seven sung notes from a small formant choir recorded in turn onto
+tap.airport~'s loops of 17.8 to 30.9 s and left to drift, in stereo, through a reverb; in `float`
 at 48 kHz, each file scaled to a peak of -1 dBFS. `build/tools/cattools_render_tr808 samples`,
 `build/tools/cattools_render_acid samples`, `build/tools/cattools_render_drive samples`,
 `build/tools/cattools_render_spectral samples`, `build/tools/cattools_render_envelopes samples`,

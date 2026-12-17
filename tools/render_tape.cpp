@@ -17,10 +17,11 @@
 /// recording on and the playhead drifting back at half the rate from 200 ms behind; and three a
 /// fifth up with a spray of 30 ms, half grains and half input.
 ///
-/// `27_airport.wav`: forty seconds of tap.airport~, five loops of 3.1, 3.7, 4.3, 5.3 and 6.1 s, each
-/// placed and some shaded, recording in turn one soft note of five (A3, C4, E4, G4, D5, a sine and
-/// its octave, 1.2 s apart), then held, so the notes drift in and out of coincidence. Each file's
-/// peak is -1 dBFS.
+/// `27_airport.wav`: two minutes of tap.airport~, seven loops of 17.8 to 30.9 s, each recording in
+/// turn one sung "aah" (a small formant choir, three detuned voices with a vibrato that arrives
+/// late, swelling over 6.2 s; A3, C4, D4, E4, F4, A4, C5), then held, so the voices drift in and
+/// out of coincidence; heard from the first loop's return, through a reverb of 5 s (`reverb.h`),
+/// and faded over its last 10 s. Each file's peak is -1 dBFS.
 //
 // Copyright 2026 Timothy Place
 
@@ -28,6 +29,7 @@
 #include <array>
 #include <cmath>
 #include <cstddef>
+#include <cstdint>
 #include <cstdio>
 #include <memory>
 #include <string>
@@ -37,6 +39,7 @@
 #include "cattools/scrub.h"
 #include "cattools/stammer.h"
 #include "cattools/tr808.h"
+#include "reverb.h"
 #include "wav.h"
 
 namespace {
@@ -126,22 +129,145 @@ namespace {
     }
 
 
-    /// Five soft notes, one each 1.2 s from 0.1 s: a sine and its octave, rising over 150 ms and
-    /// falling over a second.
-    std::vector<float> notes(std::size_t frames) {
-        const double       midi[] = {57, 60, 64, 67, 74}; // A3, C4, E4, G4, D5
+    /// The vowel "a" as five formants: centre in Hz, level in dB, width in Hz. The tenor and alto
+    /// rows of the singing-synthesis tables in the Csound manual's formant appendix, after Klatt.
+    struct formant {
+        double hz;
+        double level_db;
+        double width;
+    };
+
+    constexpr std::array<formant, 5> k_tenor_a{{{650.0, 0.0, 80.0},
+                                                {1080.0, -6.0, 90.0},
+                                                {2650.0, -7.0, 120.0},
+                                                {2900.0, -8.0, 130.0},
+                                                {3250.0, -22.0, 140.0}}};
+    constexpr std::array<formant, 5> k_alto_a{{{800.0, 0.0, 80.0},
+                                               {1150.0, -4.0, 90.0},
+                                               {2800.0, -20.0, 120.0},
+                                               {3500.0, -36.0, 130.0},
+                                               {4950.0, -60.0, 140.0}}};
+    constexpr double                 k_pi = 3.14159265358979323846;
+
+
+    /// The vowel's envelope at `f`: a peak at each formant's centre, its width the spread.
+    double vowel_gain(double f, const std::array<formant, 5>& table) {
+        double g = 0.0;
+        for (const formant& p : table) {
+            const double d = (f - p.hz) / p.width;
+            g += std::pow(10.0, p.level_db * 0.05) * std::exp(-0.5 * d * d);
+        }
+        return g;
+    }
+
+
+    /// One sustained sung note, after TapTools' render (`tools/render/eno_render.cpp`): harmonics
+    /// falling as 1/k shaped by the vowel, three unison voices a few cents apart, each with its own
+    /// vibrato, which grows over the first 1.2 s, under a sine-squared swell.
+    class sung_note {
+      public:
+        sung_note(double hz, double duration, const std::array<formant, 5>& table, std::uint32_t seed)
+        : m_f0(hz)
+        , m_duration(duration) {
+            const int harmonics = std::min(40, static_cast<int>(16000.0 / hz));
+            double    norm      = 0.0;
+            for (int k = 1; k <= harmonics; ++k) {
+                const double a = vowel_gain(static_cast<double>(k) * hz, table) / static_cast<double>(k);
+                m_amp.push_back(a);
+                norm += a;
+            }
+            for (double& a : m_amp) {
+                a /= norm;
+            }
+            for (std::size_t v = 0; v < k_voices; ++v) {
+                seed          = seed * 1664525u + 1013904223u;
+                m_detune[v]   = std::exp2((static_cast<double>(v) - 1.0) * 5.5 / 1200.0 + uniform(seed) * 1.5 / 1200.0);
+                m_vib_rate[v] = 4.8 + 0.35 * static_cast<double>(v) + 0.2 * uniform(seed);
+                m_vib_phase[v] = 0.5 * (uniform(seed) + 1.0);
+            }
+        }
+
+        /// The note `t` seconds after it starts.
+        double operator()(double t) const {
+            if (t < 0.0 || t >= m_duration) {
+                return 0.0;
+            }
+            const double swell = std::pow(std::sin(k_pi * std::min(t / (0.7 * m_duration), 1.0)), 2.0);
+            const double warm  = std::min(t / 1.2, 1.0);
+            double       sum   = 0.0;
+            for (std::size_t v = 0; v < k_voices; ++v) {
+                const double f0    = m_f0 * m_detune[v];
+                const double depth = 0.0035 * warm; // about 6 cents at its peak
+                // The phase of a sinusoidally modulated oscillator, in closed form.
+                const double phase = f0 * t
+                                     - depth * f0 / m_vib_rate[v]
+                                           * (std::cos(2.0 * k_pi * (m_vib_rate[v] * t + m_vib_phase[v]))
+                                              - std::cos(2.0 * k_pi * m_vib_phase[v]))
+                                           / (2.0 * k_pi);
+                for (std::size_t k = 0; k < m_amp.size(); ++k) {
+                    sum += m_amp[k] * std::sin(2.0 * k_pi * static_cast<double>(k + 1) * phase);
+                }
+            }
+            return swell * sum / static_cast<double>(k_voices);
+        }
+
+      private:
+        static constexpr std::size_t k_voices = 3;
+
+        static double uniform(std::uint32_t s) {
+            return (static_cast<double>(s) / 2147483648.0) - 1.0;
+        }
+
+        double                       m_f0;
+        double                       m_duration;
+        std::vector<double>          m_amp;
+        std::array<double, k_voices> m_detune{};
+        std::array<double, k_voices> m_vib_rate{};
+        std::array<double, k_voices> m_vib_phase{};
+    };
+
+
+    /// The loops' lengths, their notes and their places, as TapTools' render has them.
+    constexpr std::array<double, 7> k_loop_seconds{17.8, 19.1, 21.3, 23.9, 26.2, 28.7, 30.9};
+    constexpr std::array<double, 7> k_loop_midi{57, 60, 62, 64, 65, 69, 72}; // A3 C4 D4 E4 F4 A4 C5
+    constexpr std::array<double, 7> k_loop_pan{-0.8, 0.8, -0.45, 0.45, -0.15, 0.15, 0.0};
+    constexpr double                k_take  = 7.0; ///< seconds each loop's record gate is open
+    constexpr double                k_onset = 0.3; ///< the note's start within its take
+    constexpr double                k_sung  = 6.2; ///< the note's length, ended before the gate closes
+
+
+    /// The seven sung notes, one in each take; lower ones the tenor's vowel, upper the alto's.
+    std::vector<float> voices(std::size_t frames) {
         std::vector<float> x(frames, 0.0f);
-        for (std::size_t k = 0; k < 5; ++k) {
-            const double hz    = 440.0 * std::exp2((midi[k] - 69.0) / 12.0);
-            const auto   start = seconds(0.1 + 1.2 * static_cast<double>(k));
-            for (std::size_t i = 0; i < seconds(1.0); ++i) {
-                const double t   = static_cast<double>(i) / k_rate;
-                const double env = std::min(1.0, t / 0.15) * std::exp(-t / 0.35);
-                const double w   = 2.0 * 3.14159265358979323846 * hz * t;
-                x[start + i] += static_cast<float>(0.4 * env * (std::sin(w) + 0.25 * std::sin(2.0 * w)));
+        for (std::size_t k = 0; k < 7; ++k) {
+            const double    hz = 440.0 * std::exp2((k_loop_midi[k] - 69.0) / 12.0);
+            const sung_note note(hz, k_sung, k_loop_midi[k] < 63.0 ? k_tenor_a : k_alto_a,
+                                 1978u + 17u * static_cast<std::uint32_t>(k));
+            const auto      start = seconds(k_take * static_cast<double>(k) + k_onset);
+            for (std::size_t i = 0; i < seconds(k_sung) && start + i < frames; ++i) {
+                x[start + i] += static_cast<float>(0.85 * note(static_cast<double>(i) / k_rate));
             }
         }
         return x;
+    }
+
+
+    /// `dry`, stereo, through the reverb, from frame `from` for `frames`, the last 10 s faded.
+    std::vector<float> in_the_room(const std::vector<float>& dry, std::size_t from, std::size_t frames) {
+        cattools_tools::fdn_reverb room(k_rate, 5.0, 0.35, 0.025);
+        std::vector<float>         y(2 * frames);
+        const std::size_t          fade = seconds(10.0);
+        for (std::size_t n = 0; n < frames; ++n) {
+            const double l     = static_cast<double>(dry[2 * (from + n)]);
+            const double r     = static_cast<double>(dry[2 * (from + n) + 1]);
+            double       wet_l = 0.0;
+            double       wet_r = 0.0;
+            room.frame(l, r, wet_l, wet_r);
+            const double gain = n + fade < frames ? 1.0 : static_cast<double>(frames - n) / static_cast<double>(fade);
+            y[2 * n]          = static_cast<float>(gain * (0.8 * l + 0.55 * wet_l));
+            y[2 * n + 1]      = static_cast<float>(gain * (0.8 * r + 0.55 * wet_r));
+        }
+        return y;
     }
 
 } // namespace
@@ -197,23 +323,25 @@ int main(int argc, char** argv) {
                                                                                            {back, seconds(3.0)},
                                                                                            {fifth, seconds(3.0)}});
 
-    // Five loops of unequal lengths, each recording one note in turn, then all held and playing on.
+    // Seven long loops of unequal lengths, each recording one sung note in turn, then all held and
+    // playing on; heard from the first loop's return.
     cattools::airport_spec bank{};
-    bank.loops    = 5;
-    bank.max_loop = 6.5;
-    bank.lane[0]  = {3.1, 0.9, -0.7, 20000.0, false};
-    bank.lane[1]  = {3.7, 0.8, 0.5, 6000.0, false};
-    bank.lane[2]  = {4.3, 0.8, -0.2, 20000.0, false};
-    bank.lane[3]  = {5.3, 0.7, 0.8, 3000.0, false};
-    bank.lane[4]  = {6.1, 0.6, -0.9, 9000.0, false};
+    bank.loops    = 7;
+    bank.max_loop = 31.0;
+    for (std::size_t k = 0; k < 7; ++k) {
+        const double darken = k % 2 == 1 ? 5000.0 : 20000.0; // a little tape on every other loop
+        bank.lane[k]        = {k_loop_seconds[k], 0.45, k_loop_pan[k], darken, false};
+    }
     std::vector<std::pair<cattools::airport_spec, std::size_t>> takes;
-    for (std::size_t k = 0; k < 5; ++k) {
+    for (std::size_t k = 0; k < 7; ++k) {
         cattools::airport_spec take = bank;
         take.lane[k].record         = true;
-        takes.emplace_back(take, seconds(1.2));
+        takes.emplace_back(take, seconds(k_take));
     }
-    takes.emplace_back(bank, seconds(34.0));
-    const auto looped = through<cattools::airport<float>>(notes(seconds(40.0)), takes);
+    const std::size_t heard = seconds(120.0);
+    const std::size_t from  = seconds(k_loop_seconds[0]);
+    takes.emplace_back(bank, from + heard);
+    const auto looped = in_the_room(through<cattools::airport<float>>(voices(from + heard), takes), from, heard);
 
     const bool ok = cattools_tools::write_wav(dir + "/25_stammer.wav", stammered)
                     && cattools_tools::write_wav(dir + "/26_scrub.wav", scrubbed)
