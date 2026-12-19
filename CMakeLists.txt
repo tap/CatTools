@@ -24,6 +24,23 @@ if(NOT EXISTS "${CATTOOLS_CATENAE_DIR}/include/catenae/catenae.h")
     message(FATAL_ERROR "No catenae under ${CATTOOLS_CATENAE_DIR}: run `git submodule update --init` "
                         "or set CATTOOLS_CATENAE_DIR")
 endif()
+# Where CatTools builds its battery, it is a library written on catenae as catenae's
+# docs/contracts/outside.md offers: catenae's test support (cmake/catenae_testing.cmake) and its
+# warnings as errors, and, as the top-level project, no exceptions and no RTTI anywhere, the test
+# framework included.
+if(CATTOOLS_BUILD_TESTS)
+    set(CATENAE_TEST_SUPPORT ON)
+    set(CATENAE_WERROR ON)
+endif()
+if(PROJECT_IS_TOP_LEVEL)
+    if(MSVC)
+        string(REPLACE "/EHsc" "" CMAKE_CXX_FLAGS "${CMAKE_CXX_FLAGS}")
+        add_compile_options("$<$<COMPILE_LANGUAGE:CXX>:/EHs-c-;/GR->")
+        add_compile_definitions(_HAS_EXCEPTIONS=0)
+    else()
+        add_compile_options("$<$<COMPILE_LANGUAGE:CXX>:-fno-exceptions;-fno-rtti>")
+    endif()
+endif()
 add_subdirectory("${CATTOOLS_CATENAE_DIR}" "${PROJECT_BINARY_DIR}/catenae" EXCLUDE_FROM_ALL)
 
 add_library(cattools INTERFACE)
@@ -32,18 +49,16 @@ target_include_directories(cattools INTERFACE "$<BUILD_INTERFACE:${PROJECT_SOURC
 target_link_libraries(cattools INTERFACE catenae::catenae)
 target_compile_features(cattools INTERFACE cxx_std_17)
 
-# CatTools' own targets: warnings are errors, and no exceptions or RTTI, as catenae builds.
+# CatTools' own targets: catenae's warning set for tests (submodules/catenae/tools/warnings/),
+# errors where CATENAE_WERROR is on, no exceptions or RTTI, and contraction off, as catenae's
+# numbers are pinned.
 add_library(cattools_strict INTERFACE)
-if(MSVC)
-    target_compile_options(cattools_strict INTERFACE /W4 /WX /permissive- /GR- /D_HAS_EXCEPTIONS=0)
-else()
-    target_compile_options(cattools_strict INTERFACE -Wall -Wextra -Wpedantic -Wshadow -Wconversion
-                                                     -Wsign-conversion -Werror -fno-exceptions -fno-rtti)
-endif()
+target_link_libraries(cattools_strict INTERFACE catenae::test_warnings catenae::no_exceptions catenae::contraction)
 
 if(CATTOOLS_BUILD_TESTS)
     enable_testing()
     add_subdirectory(tests)
+    add_subdirectory(tools)
     if(CATTOOLS_TAPTOOLS AND NOT CMAKE_CROSSCOMPILING)
         add_subdirectory(compare)
     endif()

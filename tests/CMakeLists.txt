@@ -1,23 +1,9 @@
 # Copyright 2026 Timothy Place
 #
-# CatTools' battery: GoogleTest v1.14.0 (f8d7d77, catenae's pin); CatTools' own sources are built
-# without exceptions or RTTI.
-include(FetchContent)
-FetchContent_Declare(
-    googletest
-    GIT_REPOSITORY https://github.com/google/googletest.git
-    GIT_TAG f8d7d77c06936315286eb55f8de22cd23c188571 # v1.14.0
-    SYSTEM)
-set(gtest_force_shared_crt ON CACHE BOOL "" FORCE)
-set(INSTALL_GTEST OFF CACHE BOOL "" FORCE)
-set(BUILD_GMOCK OFF CACHE BOOL "" FORCE)
-FetchContent_MakeAvailable(googletest)
-
-include(GoogleTest)
+# CatTools' battery: one image that catenae's test support makes (catenae_add_test_image, from
+# cmake/catenae_testing.cmake), over catenae's generic harness, which every stage runs
+# (`test_stage_contract.cpp`), and its check trap, GoogleTest at the commit catenae pins.
 file(GLOB _cattools_tests CONFIGURE_DEPENDS "${CMAKE_CURRENT_SOURCE_DIR}/test_*.cpp")
-add_executable(cattools_tests ${_cattools_tests} support/flush_to_zero.cpp)
+catenae_add_test_image(cattools_tests SOURCES ${_cattools_tests} support/flush_to_zero.cpp)
 target_include_directories(cattools_tests PRIVATE "${CMAKE_CURRENT_SOURCE_DIR}")
-# catenae's numbers are pinned with contraction off; CatTools' are measured the same way.
-target_link_libraries(cattools_tests PRIVATE cattools::cattools catenae::trap_handler catenae_contraction
-                                             cattools_strict GTest::gtest_main)
-gtest_discover_tests(cattools_tests DISCOVERY_MODE PRE_TEST)
+target_link_libraries(cattools_tests PRIVATE cattools::cattools cattools_strict)

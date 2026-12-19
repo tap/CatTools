@@ -1,0 +1,66 @@
+# Copyright 2026 Timothy Place
+#
+# CatTools' style, by catenae's rules and its own scripts: clang-format through the pinned
+# pre-commit hook, clang-tidy with every finding an error (scripts/tidy.sh, catenae's carried),
+# and catenae's checks of what neither holds: a constant's prefix by its access (D30) and the
+# blank lines of STYLE.md section 2.
+name: style
+
+on:
+  push:
+  pull_request:
+  workflow_dispatch:
+
+concurrency:
+  group: style-${{ github.ref }}
+  cancel-in-progress: true
+
+permissions:
+  contents: read
+
+jobs:
+  clang-format:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v4
+      - name: Check formatting (pre-commit)
+        run: |
+          pipx install pre-commit
+          pre-commit run --all-files --show-diff-on-failure
+
+  clang-tidy:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          submodules: true
+      - name: Install tools
+        run: sudo apt-get update && sudo apt-get install -y --no-install-recommends clang-tidy-18
+      - name: clang-tidy (every finding an error)
+        env:
+          TIDY_BUILD: build
+          CLANG_TIDY: clang-tidy-18
+          CXX: clang++-18
+        run: scripts/tidy.sh
+
+  checks:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          submodules: true
+      - name: Install tools
+        run: sudo apt-get update && sudo apt-get install -y --no-install-recommends clang-tools-18
+      - name: Compile database (Clang)
+        env:
+          CXX: clang++-18
+        run: cmake -S . -B build -DCMAKE_EXPORT_COMPILE_COMMANDS=ON
+      - name: Naming (catenae's D30, a constant's prefix by its access)
+        if: ${{ !cancelled() }}
+        run: python3 submodules/catenae/scripts/check_naming.py -p build --root .
+      - name: The layout clang-format cannot hold (catenae's STYLE.md section 2)
+        if: ${{ !cancelled() }}
+        run: python3 submodules/catenae/scripts/check_layout.py --root .
