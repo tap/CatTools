@@ -65,8 +65,8 @@ The TR-808's voices are not in catenae: each is a catenae stage written here (`t
 its circuit's blocks (`tr808/circuit.h`) each split into numbers made between calls and memory the
 stage's state holds, and `tr808::voice<Stage>` is what a host holds. A voice fires on a rising edge
 of its input signal through 1e-3, the edge's height its accent, or on `trigger()` from the control
-thread before the next buffer (a bang at a frame within a buffer waits on catenae's events, trial
-T1, and is the signal's edge meanwhile); it has no latency, and its tail is practical (120 dB of its slowest
+thread before the next buffer (a bang at a frame within a buffer would come through catenae's MIDI
+queue, not yet taken up here, and is the signal's edge meanwhile); it has no latency, and its tail is practical (120 dB of its slowest
 part at its settings, which the battery measures). A new panel takes effect at the next buffer and
 keeps the voice ringing; a new seed takes effect at the next `clear()`.
 

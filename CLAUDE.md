@@ -21,7 +21,7 @@ through a catenae `mailbox`, and `process()` on one audio thread.
   is filed in catenae's issue tracker (`tap/catenae`), one issue a need, and the object that waits
   on one names it under "Not ported".
 - **Re-design for `float`, don't copy `double`.** TapTools is `double` throughout and calls
-  `tan`, `pow` and `exp` per sample; catenae's trial (`submodules/catenae/trial/README.md`, T8)
+  `tan`, `pow` and `exp` per sample; catenae's trial (`submodules/catenae/docs/trial.md`, T8)
   shows what that costs in `float`. Coefficients are made between calls, in the stage's type.
 - **Compared with TapTools.** Each object runs beside the kernel it replaces in `compare/`
   (`svf.cpp`, `tr808.cpp`, `ladders.cpp`, `tb303.cpp`, `distortions.cpp`, `spectral.cpp`,
@@ -46,11 +46,11 @@ through a catenae `mailbox`, and `process()` on one audio thread.
   the held form, which carries on at the last frame's value or the design's, and a new design's
   value takes over from it. A side input is catenae's key (`key_port`): tap.autowah~'s, with
   `Keyed`, which a host takes after the output and reads silent where none is given.
-- **Not yet decided in catenae, so not worked around here:** events (trial T1). An object that
-  needs them states it under "Not ported". The TR-808 voices' `trigger()` and the TB-303's
-  messages are not T1: they apply before the next buffer, as a Max message does, and a note at a
-  frame within a buffer is the input signal's edge; a frame-accurate event without a signal waits
-  on T1.
+- **Events are catenae's MIDI queue** (its D69, which decided trial T1: `queue.h`, `frame_clock.h`,
+  `midi.h` and `play`, which splits a chain's call at each due packet), not yet taken up here. The
+  TR-808 voices' `trigger()` and the TB-303's messages apply before the next buffer, as a Max
+  message does, and a note at a frame within a buffer is the input signal's edge; a frame-accurate
+  event without a signal would come through the queue.
 - **Storage the caller supplies is catenae's backing** (its D67, which decided trial T5): a stage
   over a long history or a tape (tap.stammer~'s, tap.scrub~'s, tap.airport~'s and tap.reel~'s) declares `backing_value` and
   `backing_size()` and is reset over the caller's span. `host` takes that storage in `prepare()`,
