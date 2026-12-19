@@ -26,7 +26,7 @@ through a catenae `mailbox`, and `process()` on one audio thread.
 - **Compared with TapTools.** Each object runs beside the kernel it replaces in `compare/`
   (`svf.cpp`, `tr808.cpp`, `ladders.cpp`, `tb303.cpp`, `distortions.cpp`, `spectral.cpp`,
   `envelopes.cpp`, `autowah.cpp`, `ondes.cpp`, `step_seq.cpp`, `vco.cpp`, `buffers.cpp`,
-  `tapes.cpp`, run by `compare_with_taptools.cpp`); a `double` object's distance is gated, a
+  `tapes.cpp`, `delays.cpp`, `tapecho.cpp`, run by `compare_with_taptools.cpp`); a `double` object's distance is gated, a
   `float` one's printed. The plate (`plate_reverb.h`, after Dattorro) and the choir (`choir.h`) are
   CatTools' own, from the literature they cite, with nothing in `compare/` to run beside.
   Where it differs on purpose (a ramp's law, a range catenae holds), the header says so.
@@ -41,7 +41,8 @@ through a catenae `mailbox`, and `process()` on one audio thread.
   tap.touche~'s position is `unit::level` there too; and tap.ondes~ is a catenae generator, its
   ribbon `unit::octaves` and, with `Signal`, its key `unit::level`; tap.vco~ is a generator over
   catenae's `oscillator`, its pitch `unit::octaves`, its FM `unit::frequency` and its sync
-  `unit::phase`, each where its `vco_control` asks. A host (`host.h`) gives a
+  `unit::phase`, each where its `vco_control` asks; tap.delay~'s time, with `Signal`, is catenae's
+  `feedback_delay` with `unit::frames`, which a host gives in ms. A host (`host.h`) gives a
   control a value a frame in its own units (a frequency in Hz, octaves as a MIDI note), or none for
   the held form, which carries on at the last frame's value or the design's, and a new design's
   value takes over from it. A side input is catenae's key (`key_port`): tap.autowah~'s, with
@@ -52,16 +53,18 @@ through a catenae `mailbox`, and `process()` on one audio thread.
   message does, and a note at a frame within a buffer is the input signal's edge; a frame-accurate
   event without a signal would come through the queue.
 - **Storage the caller supplies is catenae's backing** (its D67, which decided trial T5): a stage
-  over a long history or a tape (tap.stammer~'s, tap.scrub~'s, tap.airport~'s and tap.reel~'s) declares `backing_value` and
+  over a long history or a tape (tap.stammer~'s, tap.scrub~'s, tap.airport~'s, tap.reel~'s and tap.tapecho~'s, and
+  tap.delay~'s line, catenae's `feedback_delay`) declares `backing_value` and
   `backing_size()` and is reset over the caller's span. `host` takes that storage in `prepare()`,
   at least `backing_size(spec)` values, and refuses (`status::size_mismatch`) a spec that needs
   another size; the host is prepared again over new storage.
 - **Bit for bit in `double`.** Where an object ports a kernel of its own (the 808 voices, the
   ladders, the TB-303, the driven svf, the envelope, the amplifier, the envelope filter, the
-  intensity key, the triode, the voice, the diffuseurs, the step sequencers, the stutter, the playhead and the tape loops), its `double` expressions are
+  intensity key, the triode, the voice, the diffuseurs, the step sequencers, the stutter, the playhead, the tape loops and the tape echo), its `double` expressions are
   TapTools', in their order, and the comparison finds no distance; the overdrive and the fuzz stand within 1e-14,
   where catenae's cookbook rounds the sections' coefficients apart from TapTools', and the
-  spectral objects within 1e-14, their transforms catenae's. A value a control carries in
+  spectral objects within 1e-14, their transforms catenae's; tap.delay~ within 1e-11 of the
+  output's peak, catenae's own bound for its feedback delay, whose mix is a fit of the sine law. A value a control carries in
   catenae's unit and not TapTools' (a cutoff as a fraction of Nyquist, the ribbon in octaves) is
   two roundings from it, so those scenarios have a bound of their own (1e-9). A `float` path may
   differ where `float` needs it (the TB-303's slide and warm VCA, the envelope's analog decay), and

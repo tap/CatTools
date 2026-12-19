@@ -11,12 +11,13 @@
 ///
 /// A stage that takes catenae's controls is given them after its buffers, a value a frame for each
 /// in the host's units, which the host turns into the stage's a chunk at a time: a frequency in Hz
-/// to a fraction of Nyquist, octaves as a MIDI note to octaves about Nyquist, a level or a phase as
-/// it is; with none, the stage runs held. A stage with catenae's key (`key_port`) is given it after
-/// its output and before its controls, interleaved as the input is and passed as it is; with none,
-/// the held run reads it silent. A generator (`catenae::is_generator`) has no input, and
-/// `process()` takes its output and its controls alone. The rate the conversions use crosses with
-/// the design, so the audio thread reads nothing the control thread writes.
+/// to a fraction of Nyquist, octaves as a MIDI note to octaves about Nyquist, a time in milliseconds
+/// to frames, a level or a phase as it is; with none, the stage runs held. A stage with catenae's
+/// key (`key_port`) is given it after its output and before its controls, interleaved as the input
+/// is and passed as it is; with none, the held run reads it silent. A generator
+/// (`catenae::is_generator`) has no input, and `process()` takes its output and its controls alone.
+/// The rate the conversions use crosses with the design, so the audio thread reads nothing the
+/// control thread writes. A stage's workspace is the host's, kept beside its state.
 ///
 /// A stage whose state views storage the caller supplies (a catenae backing) is prepared with that
 /// storage, at least `backing_size(spec)` values, which the host binds and the stage's reset
@@ -117,7 +118,18 @@ namespace detail {
     };
 
 
-    /// The channels of a stage's key, 0 where it has none.
+    /// A stage's workspace, which the host keeps beside its state; none for a generator.
+    template <typename Stage, bool Generator = catenae::is_generator<Stage>::value>
+    struct host_workspace {
+        using type = typename Stage::workspace;
+    };
+
+    template <typename Stage>
+    struct host_workspace<Stage, true> {
+        using type = catenae::no_workspace;
+    };
+
+
     /// A stage's backing value, where it takes a backing of its own; `void` where it takes none.
     template <typename Stage, typename = void>
     struct host_backing {
@@ -129,6 +141,8 @@ namespace detail {
         using type = typename Stage::backing_value;
     };
 
+
+    /// The channels of a stage's key, 0 where it has none.
     template <typename Stage, typename = void>
     struct host_key {
         static constexpr std::size_t k_channels = 0; ///< none
@@ -149,9 +163,11 @@ namespace detail {
         static constexpr std::size_t k_size = sizeof...(Ports); ///< how many
         using units                         = std::tuple<typename Ports::unit_type...>;
 
-        /// Whether a host's value is converted on its way to the stage: a frequency's or octaves'.
+        /// Whether a host's value is converted on its way to the stage: a frequency's, octaves' or
+        /// frames'.
         static constexpr bool k_converts = ((std::is_same<typename Ports::unit_type, catenae::unit::frequency>::value
-                                             || std::is_same<typename Ports::unit_type, catenae::unit::octaves>::value)
+                                             || std::is_same<typename Ports::unit_type, catenae::unit::octaves>::value
+                                             || std::is_same<typename Ports::unit_type, catenae::unit::frames>::value)
                                             || ... || false);
     };
 
@@ -160,17 +176,27 @@ namespace detail {
     inline constexpr std::size_t k_control_chunk = 64;
 
 
+    /// What a host's control values are converted by, at one rate.
+    template <typename V>
+    struct host_conversion {
+        V to_frequency;  ///< Hz to a fraction of Nyquist, 2 / rate
+        V octave_offset; ///< octaves about Nyquist of the A at 440 Hz, log2(880 / rate)
+        V to_frames;     ///< milliseconds to frames, rate / 1000
+    };
+
+
     /// A host's control value in the stage's `Unit`: Hz to a fraction of Nyquist, a MIDI note to
-    /// octaves about Nyquist, any other unit as it is.
+    /// octaves about Nyquist, milliseconds to frames, any other unit as it is.
     template <typename Unit, typename V>
-    V control_from_host(V value, V to_frequency, V octave_offset) noexcept {
-        (void)to_frequency;
-        (void)octave_offset;
+    V control_from_host(V value, const host_conversion<V>& by) noexcept {
         if constexpr (std::is_same<Unit, catenae::unit::frequency>::value) {
-            return value * to_frequency;
+            return value * by.to_frequency;
+        }
+        else if constexpr (std::is_same<Unit, catenae::unit::frames>::value) {
+            return value * by.to_frames;
         }
         else if constexpr (std::is_same<Unit, catenae::unit::octaves>::value) {
-            return (value - V(69)) / V(12) + octave_offset;
+            return (value - V(69)) / V(12) + by.octave_offset;
         }
         else {
             return value;
@@ -425,13 +451,12 @@ class host {
 
         // The conversions' numbers at `rate_hz`, between calls.
         void at_rate(double rate_hz) noexcept {
-            rate          = rate_hz;
-            to_frequency  = static_cast<value_type>(2.0 / rate_hz);
-            octave_offset = static_cast<value_type>(std::log2(880.0 / rate_hz));
+            rate = rate_hz;
+            by   = {static_cast<value_type>(2.0 / rate_hz), static_cast<value_type>(std::log2(880.0 / rate_hz)),
+                    static_cast<value_type>(rate_hz / 1000.0)};
         }
 
         std::size_t run_held(catenae::span<const value_type> in, catenae::span<value_type> out) noexcept {
-            catenae::no_workspace none{};
             if constexpr (k_generator) {
                 (void)in;
                 if constexpr (takes_control) {
@@ -443,10 +468,10 @@ class host {
                 return out.size() / out_channels;
             }
             else if constexpr (takes_control || takes_key) {
-                return stage.run_held(st, none, in, out);
+                return stage.run_held(st, ws, in, out);
             }
             else {
-                return stage.run(st, none, in, out);
+                return stage.run(st, ws, in, out);
             }
         }
 
@@ -471,13 +496,11 @@ class host {
                 return out.size() / out_channels;
             }
             else if constexpr (takes_key) {
-                catenae::no_workspace none{};
-                return stage.run(st, none, in, out, key, control...);
+                return stage.run(st, ws, in, out, key, control...);
             }
             else {
                 (void)key;
-                catenae::no_workspace none{};
-                return stage.run(st, none, in, out, control...);
+                return stage.run(st, ws, in, out, control...);
             }
         }
 
@@ -505,7 +528,7 @@ class host {
         template <typename Unit, typename C>
         void convert(catenae::span<const C> from, std::array<value_type, detail::k_control_chunk>& to) noexcept {
             for (std::size_t i = 0; i < from.size(); ++i) {
-                to[i] = detail::control_from_host<Unit>(static_cast<value_type>(from[i]), to_frequency, octave_offset);
+                to[i] = detail::control_from_host<Unit>(static_cast<value_type>(from[i]), by);
             }
         }
 
@@ -515,8 +538,8 @@ class host {
         bound_type                                                          backing;
         std::uint32_t                                                       cleared = 0;
         double                                                              rate    = 0.0;
-        value_type                                                          to_frequency{};
-        value_type                                                          octave_offset{};
+        typename detail::host_workspace<Stage>::type                        ws{};
+        detail::host_conversion<value_type>                                 by{};
     };
 
     // Whether the engine runs: silence for `frames` frames before `prepare()`, and the newest

@@ -27,6 +27,7 @@
 #include "cattools/autowah.h"
 #include "cattools/choir.h"
 #include "cattools/counters.h"
+#include "cattools/delay.h"
 #include "cattools/diffuseur.h"
 #include "cattools/diode.h"
 #include "cattools/fourpole.h"
@@ -47,6 +48,7 @@
 #include "cattools/stammer.h"
 #include "cattools/step_seq.h"
 #include "cattools/svf_driven.h"
+#include "cattools/tapecho.h"
 #include "cattools/tb303.h"
 #include "cattools/touche.h"
 #include "cattools/tr808.h"
@@ -75,6 +77,7 @@ namespace {
         cattools::width_stage<S>, cattools::zerox_stage<S>, cattools::count_stage<S>, cattools::counter_stage<S>,
         cattools::random_stage<S>, cattools::radians_stage<S>, cattools::split_stage<S>, cattools::fourpole_stage<S>,
         cattools::limi_stage<S>, cattools::sift_stage<S>, cattools::plate_reverb_stage<S, 2, 2>,
+        cattools::delay_stage<S, 2>, cattools::tapecho_stage<S>,
         // At 48 kHz: the harness holds two states on the stack at once.
         cattools::palme_stage<S, 1, 48000>>;
 
@@ -90,6 +93,17 @@ namespace {
             spec.lane[0]  = {0.5, 0.8, -1.0, 20000.0, true};
             spec.lane[1]  = {0.6, 0.5, 0.3, 900.0, true};
             spec.lane[2]  = {0.7, -0.4, 1.0, 3000.0, true};
+        }
+        if constexpr (std::is_same<Spec, cattools::delay_spec>::value) {
+            spec.time_ms    = 7.3;
+            spec.feedback   = 0.8;
+            spec.mix        = 40.0;
+            spec.buffersize = 50.0;
+        }
+        if constexpr (std::is_same<Spec, cattools::tapecho_spec>::value) {
+            spec.span_ms  = 30.0;
+            spec.regen    = 1.2;
+            spec.max_span = 0.1;
         }
         if constexpr (std::is_same<Spec, cattools::reel_spec>::value) {
             spec.max_loop = 1.0;

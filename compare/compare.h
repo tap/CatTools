@@ -84,6 +84,10 @@ namespace cattools_compare {
     /// tap.airport~'s and tap.reel~'s scenarios; the count failing.
     int compare_tapes();
 
+    /// tap.delay~'s scenarios; the count failing.
+    int compare_delays();
+    int compare_tapecho();
+
 } // namespace cattools_compare
 
 #endif // CATTOOLS_COMPARE_COMPARE_H

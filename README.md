@@ -45,6 +45,8 @@ at compile time (an order, a mode).
 | tap.scrub~ | `cattools/scrub.h` | a stage of its own over a catenae backing | the granular playhead: position, pitch, drift, freeze, the grain's size, overlap, spray and its seed, mix, level, each ramped; the history the caller's storage | the position and the pitch as signals: the position waits on catenae's `unit::frames`, the pitch on a unit for a transposition (tap/catenae#133) |
 | tap.airport~ | `cattools/airport.h` | a stage of its own over a catenae backing | the loop bank: up to eight free-running loops, `loops` of them heard, each with its length (a splice), level, equal-power pan, darken and record gate; smoothing; the tape the caller's storage; `composite_period_seconds()` | the `phase` report, a value the audio thread would post back, which the host does not carry |
 | tap.reel~ | `cattools/airport.h` | the same stage, one lane | one free-running loop: length, level, pan, darken, record; the tape the caller's storage | the `phase`, `length` and `samples` reports |
+| tap.delay~ | `cattools/delay.h` | catenae's `feedback_delay` over its `dc_blocker`, the line a catenae backing | the feedback delay: time, feedback to 0.99, the equal-power mix, smoothing, the buffer, the Hermite or the truncated read; the time a signal, catenae's control of frames | `interp` at run time: the read is the stage's type |
+| tap.tapecho~ | `cattools/tapecho.h` | a stage of its own over a catenae backing | the multi-head tape echo: span, up to four heads each with its ratio, level and equal-power pan, regeneration to 1.5 bounded by the drive's saturator, darken, drive, input, mix, wow and flutter, smoothing; the tape the caller's storage | |
 | tap.crossfade~ | `cattools/mixing.h` | a stage of its own | equal power or linear between two inputs; the position a signal, catenae's control of level | |
 | tap.pan~ | `cattools/mixing.h` | a stage of its own | linear, square root or equal power from mono to stereo; the position a signal, catenae's control of level | |
 | tap.split~ | `cattools/mixing.h` | a stage of its own | a value within its limits, both included, to the first output, anything else to the second, the comparison to the third | the limits as signals: two controls of one unit, which catenae refuses (tap/catenae#135) |
@@ -276,6 +278,17 @@ switched off, eight loops then two, a tape shorter than a loop and no smoothing,
 the record gates closed halfway): each `double` frame of both outputs TapTools' bit for bit, and the
 `float` ones within 3.5e-2, where `darken` ramps and the `float` stage ramps the shading's
 coefficient linearly; elsewhere within 6.5e-7.
+And 21 of tap.delay~ (a slapback, a fractional comb at a feedback of 0.9, a truncated read, the
+least time, the feedback and the mix ramped, the time a signal swept from 3 to 17 ms, and a time
+moved, at the three rates): the `double` object within 8.1e-12 of the reference's peak, inside
+catenae's own bound of 1e-11 for its feedback delay against TapTools', whose mix is a fit of the
+sine law; the `float` one within 2.3e-6, and 2.3e-4 with the time a signal, a `float` time's ulp.
+A time moved is glided to where TapTools ramps it linearly, so that scenario is printed, not gated.
+And 15 of tap.tapecho~ (its default echo with wow and flutter, four heads panned and levelled, a
+howl past unity through the saturator, a dark linear loop held to unity, and every value moved at
+the middle, at the three rates): each `double` frame of both outputs TapTools' bit for bit; the
+`float` ones within 2.6e-3, and 5.3e-2 where the loop howls or every value moves, the `float`
+stage's place on the tape, its phases and its shading taken apart from TapTools' `double`.
 `build/compare/cattools_compare` prints every scenario.
 
 ## Using it
