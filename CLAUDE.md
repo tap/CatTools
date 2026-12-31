@@ -83,7 +83,7 @@ through a catenae `mailbox`, and `process()` on one audio thread.
   start, as a clear is; a circuit block's or an oversampler's factory over bare numbers is
   `build()`; what one call passes is a *buffer*, and a chain's own division of it a *chunk*.
 - A measured number is quoted with the command that reproduces it.
-- **A library written on catenae**, as catenae offers one (its `docs/contracts/outside.md`, public
+- **A library built on catenae**, as catenae offers one (its `docs/contracts/outside.md`, public
   and provisional). CatTools' namespace holds an inline namespace named by catenae's check level,
   `CATENAE_CHECKS_NAMESPACE` (`cattools/namespace.h`), so `cattools::ladder_filter` is
   `cattools::boundary::ladder_filter` or `cattools::audit::ladder_filter`, as catenae's own names
