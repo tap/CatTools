@@ -24,7 +24,7 @@ if(NOT EXISTS "${CATTOOLS_CATENAE_DIR}/include/catenae/catenae.h")
     message(FATAL_ERROR "No catenae under ${CATTOOLS_CATENAE_DIR}: run `git submodule update --init` "
                         "or set CATTOOLS_CATENAE_DIR")
 endif()
-# Where CatTools builds its battery, it is a library written on catenae as catenae's
+# Where CatTools builds its battery, it is a library built on catenae as catenae's
 # docs/contracts/outside.md offers: catenae's test support (cmake/catenae_testing.cmake) and its
 # warnings as errors, and, as the top-level project, no exceptions and no RTTI anywhere, the test
 # framework included.
